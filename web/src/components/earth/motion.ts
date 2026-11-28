@@ -243,44 +243,8 @@ export interface FirePoint {
   lat: number;
   /** 0 → 1: how hot the point burns, highest at the core of its front. */
   weight: number;
-  /** Index of its front in FIRE_FRONTS, or a heat sector for real cells. */
+  /** Index of its front in FIRE_FRONTS. */
   front: number;
-}
-
-/** Longitude bins the globe uses so a satellite sweep can light real cells. */
-export const HEAT_SECTORS = 24;
-
-/** Sector that owns `lon`, in [0, HEAT_SECTORS). */
-export function sectorOf(lon: number): number {
-  const wrapped = (((lon + 180) % 360) + 360) % 360;
-  return Math.min(HEAT_SECTORS - 1, Math.floor((wrapped / 360) * HEAT_SECTORS));
-}
-
-/** A point on the fire belt used only to time that sector's flare. */
-export function sectorCenter(sector: number): readonly [number, number] {
-  const width = 360 / HEAT_SECTORS;
-  return [-180 + (sector + 0.5) * width, -15];
-}
-
-export interface DensityCell {
-  lat: number;
-  lon: number;
-  n: number;
-}
-
-/**
- * One point per coarse cell. Weight is a log of the raw hotspot count, so
- * one busy cell does not hide the rest of the planet. Not a model output.
- */
-export function densityPoints(cells: readonly DensityCell[]): FirePoint[] {
-  const max = cells.reduce((best, cell) => Math.max(best, cell.n), 0);
-  const scale = Math.log1p(max);
-  return cells.map((cell) => ({
-    lon: cell.lon,
-    lat: cell.lat,
-    weight: scale === 0 ? 0 : Math.log1p(cell.n) / scale,
-    front: sectorOf(cell.lon),
-  }));
 }
 
 /** Every point of every front: a seeded gaussian cloud around each centre, the same on every load. */

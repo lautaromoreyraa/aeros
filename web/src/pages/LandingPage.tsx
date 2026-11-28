@@ -126,7 +126,7 @@ export function LandingPage({ region, warning, onEnter }: Props) {
           className={["hero", still && "hero--still", lit && "is-lit"].filter(Boolean).join(" ")}
           aria-labelledby="hero-title"
         >
-          {/* Illustrative fires draw at once. Coarse MODIS counts replace them when the small JSON arrives. */}
+          {/* The globe draws its own illustrative fires, so it starts without waiting for the record. */}
           <Suspense fallback={<div className="hero__canvas hero__canvas--fallback" />}>
             <div className="hero__canvas">
               <EarthScene still={still} paused={!heroVisible} onFirstScan={light} />

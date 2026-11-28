@@ -1,22 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
-  HEAT_SECTORS,
+  FIRE_FRONTS,
   SHELL,
   VIEW_CENTER,
-  densityPoints,
   faceLongitude,
   firePoints,
   frontHeat,
   geoToCartesian,
   poseAt,
   progressAt,
-  sectorCenter,
-  sectorOf,
   seeded,
-  type DensityCell,
-  type FirePoint,
   type SceneClock,
 } from "./motion";
 import { earthMaps, textureTier } from "./textures";
@@ -174,10 +169,10 @@ const atmosphereMaterial = (sun: THREE.Vector3, radius: number) =>
  */
 const fireMaterial = () =>
   new THREE.ShaderMaterial({
-    defines: { FRONTS: HEAT_SECTORS },
+    defines: { FRONTS: FIRE_FRONTS.length },
     uniforms: {
       uTime: { value: 0 },
-      uHeat: { value: Array.from({ length: HEAT_SECTORS }, () => 0) },
+      uHeat: { value: FIRE_FRONTS.map(() => 0) },
       uScale: { value: 1 },
       uCore: { value: new THREE.Color("#fff4cc") },
       uBody: { value: new THREE.Color("#ff4500") },
@@ -227,62 +222,36 @@ const fireMaterial = () =>
       }`,
   });
 
-/** Illustrative points until the coarse MODIS file arrives. The opening does not wait on it. */
-function openingPoints(): FirePoint[] {
-  return firePoints().map((point) => ({ ...point, front: sectorOf(point.lon) }));
-}
-
-function fireGeometry(points: readonly FirePoint[], radius: number): THREE.BufferGeometry {
-  const positions = new Float32Array(points.length * 3);
-  const weights = new Float32Array(points.length);
-  const seeds = new Float32Array(points.length);
-  const fronts = new Float32Array(points.length);
-  points.forEach(({ lon, lat, weight, front }, index) => {
-    positions.set(geoToCartesian(lon, lat, radius), index * 3);
-    weights[index] = weight;
-    seeds[index] = seeded(index);
-    fronts[index] = front;
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("weight", new THREE.BufferAttribute(weights, 1));
-  geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 1));
-  geometry.setAttribute("front", new THREE.BufferAttribute(fronts, 1));
-  return geometry;
-}
-
 function Fires({ radius, clock }: { radius: number; clock: SceneClock }) {
   const height = useThree((state) => state.size.height);
   const material = useMemo(fireMaterial, []);
-  const [points, setPoints] = useState<FirePoint[]>(openingPoints);
-  const geometry = useMemo(() => fireGeometry(points, radius), [points, radius]);
+  const geometry = useMemo(() => {
+    const points = firePoints();
+    const positions = new Float32Array(points.length * 3);
+    const weights = new Float32Array(points.length);
+    const seeds = new Float32Array(points.length);
+    const fronts = new Float32Array(points.length);
+    points.forEach(({ lon, lat, weight, front }, index) => {
+      positions.set(geoToCartesian(lon, lat, radius), index * 3);
+      weights[index] = weight;
+      seeds[index] = seeded(index);
+      fronts[index] = front;
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("weight", new THREE.BufferAttribute(weights, 1));
+    geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 1));
+    geometry.setAttribute("front", new THREE.BufferAttribute(fronts, 1));
+    return geometry;
+  }, [radius]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
-  useEffect(() => {
-    let cancel = false;
-    fetch("/data/global/modis_2025.json")
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        return response.json() as Promise<{ cells?: DensityCell[] }>;
-      })
-      .then((body) => {
-        if (!cancel && body.cells && body.cells.length > 0) setPoints(densityPoints(body.cells));
-      })
-      .catch(() => {
-        // The illustrative fronts stay. A missing file must not blank the hero.
-      });
-    return () => {
-      cancel = true;
-    };
-  }, []);
 
   useFrame(() => {
     const seconds = clock.seconds();
     material.uniforms.uTime!.value = seconds;
     const heat = material.uniforms.uHeat!.value as number[];
-    for (let sector = 0; sector < HEAT_SECTORS; sector += 1) {
-      heat[sector] = frontHeat(sectorCenter(sector), seconds);
-    }
+    FIRE_FRONTS.forEach(({ center }, front) => (heat[front] = frontHeat(center, seconds)));
     material.uniforms.uScale!.value = height / 140;
   });
   return <points geometry={geometry} material={material} renderOrder={2} frustumCulled={false} />;

@@ -40,7 +40,7 @@ export const en: Translations = {
       "Find your town or share your location, and choose Telegram, SMS or e-mail. Internet reaches Telegram and e-mail. Cellular signal without mobile data reaches SMS. Where there are no towers, one gateway that still has a connection can put the same short text on a LoRa radio at the post. The website does not transmit that radio. On Telegram and e-mail you confirm first; by SMS a phone number is enough, and a text tells you that you are subscribed. Then you hear about a possible fire within about 50 km, at most once every 12 hours.",
     endHeading: "See where it is burning now",
     footer:
-      "The opening globe shows raw MODIS 2025 vegetation hotspot counts in coarse H3 cells, not the harmonized model. The Gran Chaco map is that model. The early warning is statistical, not an official fire alert. Earth imagery: NASA Visible Earth, Blue Marble and Black Marble, with relief from Blue Marble Next Generation; clouds from Solar System Scope, under CC BY 4.0, resized.",
+      "Hotspot counts are model outputs aggregated to H3 cells; the fires on the opening globe are illustrative. The early warning is statistical, not an official fire alert. Earth imagery: NASA Visible Earth, Blue Marble and Black Marble, with relief from Blue Marble Next Generation; clouds from Solar System Scope, under CC BY 4.0, resized.",
   },
   banner: {
     possibleNear: (place, mult) => `Possible fire near ${place}: about ${mult} the usual this week`,
@@ -317,7 +317,7 @@ export const es: Translations = {
       "Busque su localidad o comparta su ubicación y elija Telegram, SMS o correo electrónico. Internet llega a Telegram y al correo. La señal celular sin datos móviles llega por SMS. Donde no hay antenas, una pasarela que todavía tenga conexión puede poner el mismo texto corto en una radio LoRa en el puesto; el sitio web no transmite esa radio. En Telegram y correo se confirma primero; por SMS alcanza con un número de teléfono y un mensaje avisa que quedó suscripto. Luego recibirá avisos de posible incendio a menos de unos 50 km, como máximo una vez cada 12 horas.",
     endHeading: "Observe dónde está quemando ahora",
     footer:
-      "El globo inicial muestra conteos crudos de focos MODIS 2025 en celdas H3 gruesas, no el modelo armonizado. El mapa del Gran Chaco es ese modelo. La alerta temprana es estadística, no una alerta oficial de incendios. Imágenes de la Tierra: NASA Visible Earth, Blue Marble y Black Marble, con relieve de Blue Marble Next Generation; nubes de Solar System Scope, bajo licencia CC BY 4.0, redimensionadas.",
+      "Los conteos de focos son salidas de modelo agregadas a celdas H3; los incendios en el globo inicial son ilustrativos. La alerta temprana es estadística, no una alerta oficial de incendios. Imágenes de la Tierra: NASA Visible Earth, Blue Marble y Black Marble, con relieve de Blue Marble Next Generation; nubes de Solar System Scope, bajo licencia CC BY 4.0, redimensionadas.",
   },
   banner: {
     possibleNear: (place, mult) => `Posible incendio cerca de ${place}: unas ${mult} lo habitual esta semana`,
