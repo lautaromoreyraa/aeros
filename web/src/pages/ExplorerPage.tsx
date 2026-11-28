@@ -11,7 +11,7 @@ import { MonthDetail } from "../components/MonthDetail";
 import { useCalendar } from "../hooks/useCalendar";
 import type { AreaSelection } from "../hooks/useAreaSelection";
 import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
-import type { LoadedRegion } from "../hooks/useRegion";
+import type { LoadedRegion, Locality } from "../hooks/useRegion";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, inRange } from "../util/aggregation";
 import { areaLabel, boundsOf, cellsInArea, type BoundingBox } from "../util/area";
@@ -42,9 +42,10 @@ interface Props {
   unit: Unit;
   onUnitChange: (unit: Unit) => void;
   selection: AreaSelection;
+  onLocality?: (place: Locality | null) => void;
 }
 
-export function ExplorerPage({ region, theme, unit, onUnitChange, selection: chosen }: Props) {
+export function ExplorerPage({ region, theme, unit, onUnitChange, selection: chosen, onLocality }: Props) {
   const { lang, t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
   const { mode, area, draft } = chosen;
@@ -117,6 +118,7 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
             onAddVertex={chosen.addVertex}
             theme={theme}
             reducedMotion={reducedMotion}
+            onLocality={onLocality}
           />
         </Suspense>
         <SiMark place="map" />

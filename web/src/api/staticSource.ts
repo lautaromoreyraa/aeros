@@ -1,4 +1,11 @@
 import { aggregateCalendar, closeOpenMonth, inRange } from "../util/aggregation";
+import {
+  cellsFromParents,
+  cellsFromTiles,
+  parentsInRing,
+  type ParentIndex,
+  type ParentTile,
+} from "../util/parents";
 import type {
   CalendarDataSource,
   CalendarQuery,
@@ -45,8 +52,9 @@ export class StaticCalendarSource implements CalendarDataSource {
     // Validation, drift, metadata and the critical period are context: the
     // calendar works without them.
     const optional = <T>(name: string, fallback: T) => getJson<T>(`${base}/${name}`).catch(() => fallback);
+    const parents = getOptionalJson<ParentIndex>(`${base}/parents/index.json`);
     const region = Promise.all([
-      getJson<CellsMonthly>(`${base}/cells_monthly.json`),
+      parents.then((index) => (index ? cellsFromParents(index) : getJson<CellsMonthly>(`${base}/cells_monthly.json`))),
       getJson<CalendarRecord[]>(`${base}/calendar_region.json`),
       optional<Validation | null>("validation.json", null),
       optional<MorningRecord[]>("morning.json", []),
@@ -65,6 +73,21 @@ export class StaticCalendarSource implements CalendarDataSource {
     // A failed load must not be cached forever, so a retry can succeed.
     region.catch(() => this.regions.delete(unit));
     return region;
+  }
+
+  /**
+   * Child cells for the parents covering `lat`/`lon`. Parents outside that
+   * ring are not requested, so a locality does not download the biome.
+   */
+  async loadRing(unit: Unit, lat: number, lon: number): Promise<CellsMonthly> {
+    const base = `${this.baseUrl}/${unit}`;
+    const index = await getJson<ParentIndex>(`${base}/parents/index.json`);
+    const known = new Set(index.parents.map((parent) => parent.parent));
+    const wanted = parentsInRing(lat, lon, index.parent_resolution, index.ring).filter((id) => known.has(id));
+    const tiles = (
+      await Promise.all(wanted.map((id) => getJson<ParentTile>(`${base}/parents/${id}.json`)))
+    );
+    return cellsFromTiles(index, tiles);
   }
 
   async calendar(query: CalendarQuery): Promise<CalendarRecord[]> {

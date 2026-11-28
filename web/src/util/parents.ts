@@ -1,0 +1,63 @@
+import { gridDisk, latLngToCell } from "h3-js";
+import type { CellsMonthly } from "../api/types";
+
+/** Resolution 3 is about 100 km across. The ring of 3 is about 300 km. */
+export const PARENT_RESOLUTION = 3;
+export const PARENT_RING = 3;
+/** From here the map asks for child cells. Farther out it draws the parent rollup. */
+export const DETAIL_ZOOM = 6.5;
+
+export interface ParentRollup {
+  parent: string;
+  lat: number;
+  lon: number;
+  cells: number;
+  values?: CellsMonthly["cells"][number]["values"];
+}
+
+export interface ParentIndex {
+  parent_resolution: number;
+  resolution: number;
+  ring: number;
+  harmonized: boolean;
+  months: string[];
+  columns: string[];
+  parents: ParentRollup[];
+}
+
+export interface ParentTile {
+  parent: string;
+  parent_resolution: number;
+  resolution: number;
+  harmonized: boolean;
+  months: string[];
+  columns: string[];
+  cells: CellsMonthly["cells"];
+}
+
+/** Parents covering the place on screen. The center parent is always included. */
+export function parentsInRing(lat: number, lon: number, resolution = PARENT_RESOLUTION, ring = PARENT_RING): string[] {
+  return gridDisk(latLngToCell(lat, lon, resolution), ring);
+}
+
+/** Region view: one hex per parent, values already summed. No child download. */
+export function cellsFromParents(index: ParentIndex): CellsMonthly {
+  return {
+    resolution: index.parent_resolution,
+    months: index.months,
+    columns: index.columns,
+    cells: index.parents
+      .filter((parent) => parent.values && parent.values.length > 0)
+      .map((parent) => ({ cell: parent.parent, values: parent.values ?? [] })),
+  };
+}
+
+/** Locality view: children of the tiles that were fetched, and nothing outside them. */
+export function cellsFromTiles(index: ParentIndex, tiles: readonly ParentTile[]): CellsMonthly {
+  return {
+    resolution: index.resolution,
+    months: index.months,
+    columns: index.columns,
+    cells: tiles.flatMap((tile) => tile.cells),
+  };
+}

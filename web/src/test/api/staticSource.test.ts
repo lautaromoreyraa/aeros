@@ -54,7 +54,9 @@ describe("StaticCalendarSource", () => {
     const source = new StaticCalendarSource("/data");
     const region = await source.loadRegion("hotspots");
     await source.calendar({ unit: "hotspots", cells: null, start: 0, end: Number.MAX_SAFE_INTEGER });
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    // The parent index is probed first. A miss falls back to cells_monthly.json.
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledWith("/data/hotspots/parents/index.json");
     expect(region).toMatchObject({ unit: "hotspots", meta: { reference_chain: ["SNPP", "NOAA20"] } });
     expect(region.criticalPeriod?.months).toEqual([1]);
   });
@@ -80,6 +82,23 @@ describe("StaticCalendarSource", () => {
     await expect(source.loadRegion("hotspots")).rejects.toThrow("cells_monthly.json");
     stubFetch();
     await expect(source.loadRegion("hotspots")).resolves.toMatchObject({ morning: [] });
+  });
+
+  it("uses the parent rollup and does not download cells_monthly.json", async () => {
+    files["/data/hotspots/parents/index.json"] = {
+      parent_resolution: 3,
+      resolution: 4,
+      ring: 3,
+      harmonized: true,
+      months: ["2001-01"],
+      columns: ["month_index", "harmonized", "variance", "stacked_raw"],
+      parents: [{ parent: "parent-a", lat: -25, lon: -60, cells: 1, values: [[0, 9, 0, 4]] }],
+    };
+    const fetchMock = stubFetch(new Set(["/data/hotspots/cells_monthly.json"]));
+    const region = await new StaticCalendarSource("/data").loadRegion("hotspots");
+    expect(region.cells.cells.map((cell) => cell.cell)).toEqual(["parent-a"]);
+    expect(fetchMock).not.toHaveBeenCalledWith("/data/hotspots/cells_monthly.json");
+    delete files["/data/hotspots/parents/index.json"];
   });
 
   it("keeps each unit as its own dataset", async () => {

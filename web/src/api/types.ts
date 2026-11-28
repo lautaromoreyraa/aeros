@@ -200,6 +200,8 @@ export interface Forecast {
  */
 export interface CalendarDataSource {
   loadRegion(unit: Unit): Promise<RegionData>;
+  /** Present when the dataset is cut into parent tiles. Absent on the API source. */
+  loadRing?(unit: Unit, lat: number, lon: number): Promise<CellsMonthly>;
   calendar(query: CalendarQuery): Promise<CalendarRecord[]>;
   earlyWarning(): Promise<EarlyWarning | null>;
   forecast(): Promise<Forecast | null>;

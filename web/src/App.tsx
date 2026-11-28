@@ -22,7 +22,7 @@ const onDashboardUrl = () => window.location.hash === DASHBOARD_HASH;
 
 export default function App() {
   const [unit, setUnit] = useState<Unit>("hotspots");
-  const { state, retry } = useRegion(unit);
+  const { state, retry, showLocality } = useRegion(unit);
   const { resolved } = useTheme();
   const [section, setSection] = useState<Section>("calendar");
   const selection = useAreaSelection();
@@ -100,6 +100,7 @@ export default function App() {
                   unit={unit}
                   onUnitChange={setUnit}
                   selection={selection}
+                  onLocality={showLocality}
                 />
               </div>
             )}
