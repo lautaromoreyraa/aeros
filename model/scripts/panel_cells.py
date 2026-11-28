@@ -39,8 +39,11 @@ def main() -> None:
     parser.add_argument("--db", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(args.db)
+    connection = sqlite3.connect(args.db, timeout=120)
+    connection.execute("PRAGMA busy_timeout = 120000")
+    connection.execute("PRAGMA journal_mode = WAL")
     _prepare(connection)
+    _drop_partial_snpp_2018(connection)
     for path in args.zips:
         if _done(connection, path.name):
             print(f"skip {path.name}", file=sys.stderr)
@@ -83,6 +86,9 @@ def _prepare(connection: sqlite3.Connection) -> None:
         """
     )
     connection.execute("CREATE TABLE IF NOT EXISTS done (name TEXT PRIMARY KEY)")
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS seen (zip TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (zip, name))"
+    )
 
 
 def _done(connection: sqlite3.Connection, name: str) -> bool:
@@ -90,15 +96,41 @@ def _done(connection: sqlite3.Connection, name: str) -> bool:
     return row is not None
 
 
+def _drop_partial_snpp_2018(connection: sqlite3.Connection) -> None:
+    """The 2018 Suomi NPP zip stopped mid-commit. Those rows have no file mark.
+
+    Later resumes record each file in `seen`, so this delete runs only once.
+    """
+    zip_name = "viirs-snpp_2018_all_countries.zip"
+    if _done(connection, zip_name):
+        return
+    marked = connection.execute("SELECT 1 FROM seen WHERE zip = ? LIMIT 1", (zip_name,)).fetchone()
+    if marked is not None:
+        return
+    deleted = connection.execute(
+        "DELETE FROM counts WHERE platform = 'SNPP' AND week >= '2018-01-01' AND week < '2019-01-01'"
+    ).rowcount
+    connection.commit()
+    if deleted:
+        print(f"dropped partial SNPP 2018 rows={deleted}", file=sys.stderr)
+
+
 def _count_zip(path: Path, connection: sqlite3.Connection) -> None:
     with zipfile.ZipFile(path) as archive:
         names = [name for name in archive.namelist() if name.endswith(".csv")]
+        seen = {
+            row[0]
+            for row in connection.execute("SELECT name FROM seen WHERE zip = ?", (path.name,))
+        }
         for index, name in enumerate(names, start=1):
+            if name in seen:
+                continue
             with archive.open(name) as raw:
                 _count_csv(raw, connection)
+            connection.execute("INSERT INTO seen (zip, name) VALUES (?, ?)", (path.name, name))
+            connection.commit()
             if index == 1 or index % 40 == 0 or index == len(names):
                 print(f"  {path.name} {index}/{len(names)}", file=sys.stderr)
-            connection.commit()
 
 
 def _count_csv(raw, connection: sqlite3.Connection) -> None:
@@ -194,6 +226,11 @@ def _flush(connection: sqlite3.Connection, batch: dict, weekly: dict) -> None:
 
 
 def _fit(connection: sqlite3.Connection):
+    connection.execute("DELETE FROM weekly")
+    connection.execute(
+        "INSERT INTO weekly (week, platform, n) SELECT week, platform, sum(n) FROM counts GROUP BY week, platform"
+    )
+    connection.commit()
     cells = [
         row[0]
         for row in connection.execute(
