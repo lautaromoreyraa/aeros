@@ -3,7 +3,7 @@ import { calendarSource } from "../api/client";
 import type { RegionData, Unit } from "../api/types";
 import { cellCenters, type CellCenter } from "../util/geo";
 import { parseMonth } from "../util/months";
-import { cellOnScreen, DETAIL_ZOOM } from "../util/parents";
+import { panelCell, DETAIL_ZOOM } from "../util/parents";
 
 export interface LoadedRegion extends RegionData {
   centers: CellCenter[];
@@ -33,6 +33,7 @@ export function useRegion(unit: Unit) {
   const [state, setState] = useState<State>({ status: "loading", data: null });
   const [attempt, setAttempt] = useState(0);
   const [locality, setLocality] = useState<Locality | null>(null);
+  const [alertCell, setAlertCell] = useState<string | null>(null);
   const [overviewTick, setOverviewTick] = useState(0);
   const overview = useRef<LoadedRegion | null>(null);
 
@@ -69,12 +70,12 @@ export function useRegion(unit: Unit) {
   useEffect(() => {
     const base = overview.current;
     if (!base) return;
-    if (!locality) {
+    const cell = panelCell(locality, alertCell);
+    if (!cell) {
       setState({ status: "ready", data: { ...base, placeCell: null } });
       return;
     }
     let active = true;
-    const cell = cellOnScreen(locality.lat, locality.lon, locality.zoom);
     const place = calendarSource.loadCell?.(unit, cell) ?? Promise.resolve(null);
     place
       .then(async (loaded) => {
@@ -92,7 +93,8 @@ export function useRegion(unit: Unit) {
           });
           return;
         }
-        if (locality.zoom < DETAIL_ZOOM || !calendarSource.loadRing) {
+        // A missing alert file stays on the study region. Only a place on screen may fall back to its ring.
+        if (!locality || locality.zoom < DETAIL_ZOOM || !calendarSource.loadRing) {
           setState({ status: "ready", data: { ...base, placeCell: null } });
           return;
         }
@@ -114,9 +116,10 @@ export function useRegion(unit: Unit) {
     return () => {
       active = false;
     };
-  }, [unit, locality, overviewTick]);
+  }, [unit, locality, alertCell, overviewTick]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const showLocality = useCallback((next: Locality | null) => setLocality(next), []);
-  return useMemo(() => ({ state, retry, showLocality }), [state, retry, showLocality]);
+  const showAlert = useCallback((cell: string | null) => setAlertCell(cell), []);
+  return useMemo(() => ({ state, retry, showLocality, showAlert }), [state, retry, showLocality, showAlert]);
 }

@@ -22,7 +22,7 @@ const onDashboardUrl = () => window.location.hash === DASHBOARD_HASH;
 
 export default function App() {
   const [unit, setUnit] = useState<Unit>("hotspots");
-  const { state, retry, showLocality } = useRegion(unit);
+  const { state, retry, showLocality, showAlert } = useRegion(unit);
   const { resolved } = useTheme();
   const [section, setSection] = useState<Section>("calendar");
   const selection = useAreaSelection();
@@ -40,6 +40,11 @@ export default function App() {
   }, [report, placeCell]);
   const decision = useMemo(() => alertDecision(placeReport), [placeReport]);
   const [onLanding, setOnLanding] = useState(() => !onDashboardUrl());
+  // The open alert names one cell. A place on screen still wins inside the loader.
+  const alertId = onLanding ? null : (alertDecision(report).cells[0]?.cell ?? null);
+  useEffect(() => {
+    showAlert(alertId);
+  }, [alertId, showAlert]);
   // The dashboard first mounts when the visitor leaves the landing: its
   // deck.gl maps would compile their shaders on the same thread as the globe.
   // Once mounted it stays, so a visit to the landing keeps the chosen area.

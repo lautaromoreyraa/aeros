@@ -51,6 +51,18 @@ export function cellOnScreen(lat: number, lon: number, zoom: number): string {
   return latLngToCell(lat, lon, placeResolution(zoom));
 }
 
+/**
+ * The one cell to fetch. A place on screen wins. Otherwise the alerting cell
+ * id, exactly, never a neighbor. No place and no alert means no panel file.
+ */
+export function panelCell(
+  locality: { lat: number; lon: number; zoom: number } | null,
+  alertCell: string | null,
+): string | null {
+  if (locality) return cellOnScreen(locality.lat, locality.lon, locality.zoom);
+  return alertCell;
+}
+
 /** Parents covering the place on screen. The center parent is always included. */
 export function parentsInRing(lat: number, lon: number, resolution = PARENT_RESOLUTION, ring = PARENT_RING): string[] {
   return gridDisk(latLngToCell(lat, lon, resolution), ring);

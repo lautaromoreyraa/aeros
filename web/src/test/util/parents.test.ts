@@ -1,6 +1,6 @@
 import { cellToParent, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
-import { PARENT_RESOLUTION, cellOnScreen, cellsFromParents, parentsInRing, placeResolution } from "../../util/parents";
+import { PARENT_RESOLUTION, cellOnScreen, cellsFromParents, panelCell, parentsInRing, placeResolution } from "../../util/parents";
 
 describe("parent ring", () => {
   it("keeps the place and drops a parent far outside 300 km", () => {
@@ -41,5 +41,15 @@ describe("cell on screen", () => {
     expect(placeResolution(7)).toBe(4);
     expect(cellOnScreen(lat, lon, 7)).toBe(latLngToCell(lat, lon, 4));
     expect(cellOnScreen(lat, lon, 5)).not.toBe(cellOnScreen(10, 20, 5));
+  });
+
+  it("loads the alerting cell id, not a neighbor, when the screen has no place", () => {
+    const alert = latLngToCell(-25.3, -60.2, 4);
+    const neighbor = latLngToCell(-25.3, -59.5, 4);
+    expect(panelCell(null, alert)).toBe(alert);
+    expect(panelCell(null, alert)).not.toBe(neighbor);
+    expect(panelCell({ lat: 10, lon: 20, zoom: 7 }, alert)).toBe(cellOnScreen(10, 20, 7));
+    expect(panelCell({ lat: 10, lon: 20, zoom: 7 }, alert)).not.toBe(alert);
+    expect(panelCell(null, null)).toBeNull();
   });
 });
