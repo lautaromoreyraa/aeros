@@ -65,11 +65,11 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
   const query = useMemo<CalendarQuery>(
     () => ({
       unit: region.unit,
-      cells: selection ? [...selection] : null,
+      cells: region.placeCell ? [region.placeCell] : selection ? [...selection] : null,
       start: region.firstMonth,
       end: region.lastMonth,
     }),
-    [region.unit, region.firstMonth, region.lastMonth, selection],
+    [region.unit, region.firstMonth, region.lastMonth, region.placeCell, selection],
   );
   const calendar = useCalendar(query);
   const records = useMemo(() => inRange(calendar.records, range.start, range.end), [calendar.records, range]);

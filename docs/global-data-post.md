@@ -18,13 +18,11 @@ Alerts do not ride in the monthly history. Fifteen kilometres is finer than the 
 
 A new place is the set of parents its outline covers. It is not a new country file. A `cells_monthly.json` the size of Brazil, Russia, or the Congo would be a large download, and a raw count labeled as the harmonized model would be a false global product.
 
-The series is built on the machine that holds the archive, one parent at a time. World tiles use the same key and the same columns, under `web/public/data/world/h3/`. They are raw MODIS vegetation counts, labeled `harmonized: false`. VIIRS is not added on top. Nobody opening the Congo means zero downloads of those keys. The product is still global: a new outline does not grow another 3.5 MB region file.
+The series is built on the machine that holds the archive, one cell at a time. The file the calendar, the terrain and the early warning read is `panels/<cell>.json`: VIIRS-equivalent counts, a variance, and the expected value for that cell. A cell that is not on screen is not fetched. VIIRS is not added on top of MODIS. A raw count is not labeled as that model. `data/world/h3/` is not this product.
 
-## What the globe file still is
+## What the opening globe still is
 
-The archive was already on disk. `data/raw/firms-global/` holds the yearly all-countries zips, about 15 GB. The 2025 MODIS zip is 65 MB compressed. We stream each country CSV inside it, keep rows FIRMS marks as vegetation, and count them into H3 resolution 2. A cell at that resolution is about 160 km across. That is a glance at the planet, not a map of a ranch, and not a parent of the harmonized model.
-
-The script never calls AWS. The reference run took under a minute and wrote `web/public/data/global/modis_2025.json`: 3,502,320 hotspots, 1,831 cells, 116 KB. Terra and Aqua are both counted. VIIRS is left out, so the same fire is not counted twice. The file is labeled raw and not harmonized. Longitude runs from about −179° to 180°.
+The opening globe is the illustrative demo. It is not the dashboard, and it does not load a fire file. The archive stays on the build machine. `data/raw/firms-global/` holds the yearly all-countries zips, about 15 GB. Those zips are the input that creates the panel JSON. They are not what a visitor downloads.
 
 ## What S3 holds
 

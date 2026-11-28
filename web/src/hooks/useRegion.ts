@@ -3,12 +3,14 @@ import { calendarSource } from "../api/client";
 import type { RegionData, Unit } from "../api/types";
 import { cellCenters, type CellCenter } from "../util/geo";
 import { parseMonth } from "../util/months";
-import { DETAIL_ZOOM } from "../util/parents";
+import { cellOnScreen, DETAIL_ZOOM } from "../util/parents";
 
 export interface LoadedRegion extends RegionData {
   centers: CellCenter[];
   firstMonth: number;
   lastMonth: number;
+  /** Set when the open place is one cell file, not the study region. */
+  placeCell?: string | null;
 }
 
 type State =
@@ -67,22 +69,42 @@ export function useRegion(unit: Unit) {
   useEffect(() => {
     const base = overview.current;
     if (!base) return;
-    const close = locality !== null && locality.zoom >= DETAIL_ZOOM;
-    if (!close || !calendarSource.loadRing) {
-      setState({ status: "ready", data: base });
+    if (!locality) {
+      setState({ status: "ready", data: { ...base, placeCell: null } });
       return;
     }
     let active = true;
-    calendarSource
-      .loadRing(unit, locality.lat, locality.lon)
-      .then((cells) => {
+    const cell = cellOnScreen(locality.lat, locality.lon, locality.zoom);
+    const place = calendarSource.loadCell?.(unit, cell) ?? Promise.resolve(null);
+    place
+      .then(async (loaded) => {
+        if (!active) return;
+        if (loaded) {
+          const months = loaded.cells.months;
+          setState({
+            status: "ready",
+            data: {
+              ...loaded,
+              centers: cellCenters(loaded.cells.cells.map((row) => row.cell)),
+              firstMonth: parseMonth(months[0] ?? "") ?? 0,
+              lastMonth: parseMonth(months[months.length - 1] ?? "") ?? 0,
+            },
+          });
+          return;
+        }
+        if (locality.zoom < DETAIL_ZOOM || !calendarSource.loadRing) {
+          setState({ status: "ready", data: { ...base, placeCell: null } });
+          return;
+        }
+        const cells = await calendarSource.loadRing(unit, locality.lat, locality.lon);
         if (!active) return;
         setState({
           status: "ready",
           data: {
             ...base,
+            placeCell: null,
             cells,
-            centers: cellCenters(cells.cells.map((cell) => cell.cell)),
+            centers: cellCenters(cells.cells.map((row) => row.cell)),
           },
         });
       })

@@ -40,8 +40,20 @@ export async function getOptionalJson<T>(url: string): Promise<T | null> {
  * selected cells in the browser, with the same rules the model uses for the
  * region calendar.
  */
+interface CellPanel {
+  cell: string;
+  resolution: number;
+  harmonized: boolean;
+  unit: Unit;
+  months: string[];
+  columns: string[];
+  values: CellsMonthly["cells"][number]["values"];
+  calendar: CalendarRecord[];
+}
+
 export class StaticCalendarSource implements CalendarDataSource {
   private readonly regions = new Map<Unit, Promise<RegionData>>();
+  private readonly panels = new Map<string, Promise<CellPanel | null>>();
 
   constructor(private readonly baseUrl: string) {}
 
@@ -90,7 +102,48 @@ export class StaticCalendarSource implements CalendarDataSource {
     return cellsFromTiles(index, tiles);
   }
 
+  /**
+   * One file for the cell on screen or the alerting cell. No index, no neighbor.
+   * A 404 leaves the study region in place.
+   */
+  async loadCell(unit: Unit, cell: string): Promise<(RegionData & { placeCell: string }) | null> {
+    const panel = await this.panel(unit, cell);
+    if (!panel) return null;
+    return {
+      unit,
+      placeCell: panel.cell,
+      meta: null,
+      criticalPeriod: null,
+      cells: {
+        resolution: panel.resolution,
+        months: panel.months,
+        columns: panel.columns,
+        cells: [{ cell: panel.cell, values: panel.values }],
+      },
+      region: closeOpenMonth(panel.calendar),
+      validation: null,
+      morning: [],
+    };
+  }
+
+  private panel(unit: Unit, cell: string): Promise<CellPanel | null> {
+    const key = `${unit}/${cell}`;
+    const cached = this.panels.get(key);
+    if (cached) return cached;
+    const loading = getOptionalJson<CellPanel>(`${this.baseUrl}/panels/${cell}.json`).then((body) =>
+      body && body.harmonized === true && body.unit === unit && body.cell === cell ? body : null,
+    );
+    this.panels.set(key, loading);
+    loading.catch(() => this.panels.delete(key));
+    return loading;
+  }
+
   async calendar(query: CalendarQuery): Promise<CalendarRecord[]> {
+    const only = query.cells?.length === 1 ? query.cells[0] : undefined;
+    if (only) {
+      const panel = await this.panel(query.unit, only);
+      if (panel) return inRange(closeOpenMonth(panel.calendar), query.start, query.end);
+    }
     const { cells, region } = await this.loadRegion(query.unit);
     const selected = query.cells === null ? null : new Set(query.cells);
     // Anomalies use every year as reference, so the range is applied last.

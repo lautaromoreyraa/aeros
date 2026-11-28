@@ -29,7 +29,16 @@ export default function App() {
   const warning = useEarlyWarning();
   const forecast = useForecast();
   const report = warning.state.status === "ready" ? warning.state.data : null;
-  const decision = useMemo(() => alertDecision(report), [report]);
+  const placeCell = state.data?.placeCell;
+  // An alert for another place is not the alert of the cell on screen.
+  const placeReport = useMemo(() => {
+    if (!report || !placeCell) return report;
+    const cells = report.cells.filter((cell) => cell.cell === placeCell);
+    return cells.length === report.cells.length && cells.length > 0
+      ? report
+      : { ...report, region: null, cells };
+  }, [report, placeCell]);
+  const decision = useMemo(() => alertDecision(placeReport), [placeReport]);
   const [onLanding, setOnLanding] = useState(() => !onDashboardUrl());
   // The dashboard first mounts when the visitor leaves the landing: its
   // deck.gl maps would compile their shaders on the same thread as the globe.
@@ -109,12 +118,21 @@ export default function App() {
                 region={state.data}
                 unit={unit}
                 onUnitChange={setUnit}
-                earlyWarning={report}
+                earlyWarning={placeReport}
                 alertDecision={decision}
               />
             )}
             {state.data && section === "warning" && (
-              <EarlyWarningPage state={warning.state} onRetry={warning.retry} region={state.data} theme={resolved} />
+              <EarlyWarningPage
+                state={
+                  placeCell && warning.state.status === "ready" && placeReport
+                    ? { ...warning.state, data: placeReport }
+                    : warning.state
+                }
+                onRetry={warning.retry}
+                region={state.data}
+                theme={resolved}
+              />
             )}
             {state.data && section === "forecast" && (
               <ForecastPage

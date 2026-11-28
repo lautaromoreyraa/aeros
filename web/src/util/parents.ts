@@ -4,8 +4,10 @@ import type { CellsMonthly } from "../api/types";
 /** Resolution 3 is about 100 km across. The ring of 3 is about 300 km. */
 export const PARENT_RESOLUTION = 3;
 export const PARENT_RING = 3;
-/** From here the map asks for child cells. Farther out it draws the parent rollup. */
+/** From here the map asks for the town cell. Farther out it asks for a coarser cell. */
 export const DETAIL_ZOOM = 6.5;
+/** Below this zoom the cell on screen is the country cell, not a province. */
+export const COUNTRY_ZOOM = 4.5;
 
 export interface ParentRollup {
   parent: string;
@@ -33,6 +35,20 @@ export interface ParentTile {
   months: string[];
   columns: string[];
   cells: CellsMonthly["cells"];
+}
+
+/**
+ * The cell under the place on screen. Country, province and town are three
+ * resolutions of that same point. A neighbor is not included.
+ */
+export function placeResolution(zoom: number): number {
+  if (zoom < COUNTRY_ZOOM) return 2;
+  if (zoom < DETAIL_ZOOM) return 3;
+  return 4;
+}
+
+export function cellOnScreen(lat: number, lon: number, zoom: number): string {
+  return latLngToCell(lat, lon, placeResolution(zoom));
 }
 
 /** Parents covering the place on screen. The center parent is always included. */

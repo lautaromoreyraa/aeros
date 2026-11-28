@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { latLngToCell } from "h3-js";
 import { StaticCalendarSource } from "../../api/staticSource";
+import { cellOnScreen } from "../../util/parents";
 import type { CalendarRecord, CellsMonthly } from "../../api/types";
 import { monthKey } from "../../util/months";
 
@@ -99,6 +101,42 @@ describe("StaticCalendarSource", () => {
     expect(region.cells.cells.map((cell) => cell.cell)).toEqual(["parent-a"]);
     expect(fetchMock).not.toHaveBeenCalledWith("/data/hotspots/cells_monthly.json");
     delete files["/data/hotspots/parents/index.json"];
+  });
+
+  it("loads only the cell on screen, and does not fetch a neighbor or an index", async () => {
+    const lat = -25.3;
+    const lon = -60.2;
+    const cell = cellOnScreen(lat, lon, 7);
+    const neighbor = latLngToCell(10, 20, 4);
+    files[`/data/panels/${cell}.json`] = {
+      cell,
+      resolution: 4,
+      harmonized: true,
+      unit: "hotspots",
+      model: "boosted_offset",
+      months: ["2001-01"],
+      columns: ["month_index", "harmonized", "variance", "stacked_raw"],
+      values: [[0, 4, 0.2, 9]],
+      calendar: [record(2001, 4)],
+      expected_by_month: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    };
+    const fetchMock = stubFetch();
+    const source = new StaticCalendarSource("/data");
+    const place = await source.loadCell("hotspots", cell);
+    expect(place?.cells.cells.map((row) => row.cell)).toEqual([cell]);
+    expect(place?.region[0]?.harmonized).toBe(4);
+    const again = await source.calendar({
+      unit: "hotspots",
+      cells: [cell],
+      start: 0,
+      end: Number.MAX_SAFE_INTEGER,
+    });
+    expect(again[0]?.harmonized).toBe(4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(`/data/panels/${cell}.json`);
+    expect(fetchMock).not.toHaveBeenCalledWith(`/data/panels/${neighbor}.json`);
+    expect(fetchMock).not.toHaveBeenCalledWith("/data/hotspots/parents/index.json");
+    delete files[`/data/panels/${cell}.json`];
   });
 
   it("keeps each unit as its own dataset", async () => {

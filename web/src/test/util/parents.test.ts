@@ -1,6 +1,6 @@
 import { cellToParent, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
-import { PARENT_RESOLUTION, cellsFromParents, parentsInRing } from "../../util/parents";
+import { PARENT_RESOLUTION, cellOnScreen, cellsFromParents, parentsInRing, placeResolution } from "../../util/parents";
 
 describe("parent ring", () => {
   it("keeps the place and drops a parent far outside 300 km", () => {
@@ -29,5 +29,17 @@ describe("parent ring", () => {
     });
     expect(cells.resolution).toBe(3);
     expect(cells.cells.map((cell) => cell.cell)).toEqual(["parent-a"]);
+  });
+});
+
+describe("cell on screen", () => {
+  it("picks the country, province, or town cell and no other", () => {
+    const lat = -25.3;
+    const lon = -60.2;
+    expect(placeResolution(3)).toBe(2);
+    expect(placeResolution(5)).toBe(3);
+    expect(placeResolution(7)).toBe(4);
+    expect(cellOnScreen(lat, lon, 7)).toBe(latLngToCell(lat, lon, 4));
+    expect(cellOnScreen(lat, lon, 5)).not.toBe(cellOnScreen(10, 20, 5));
   });
 });
