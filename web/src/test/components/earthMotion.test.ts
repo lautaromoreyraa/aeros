@@ -8,8 +8,10 @@ import {
   REVISIT_SECONDS,
   SHELL,
   SATELLITES,
+  densityPoints,
   firePoints,
   frontHeat,
+  sectorOf,
   subSatellite,
   cameraPathAt,
   faceLongitude,
@@ -150,6 +152,23 @@ describe("fireHeat", () => {
     expect(second).toBeGreaterThan(1.2);
     expect(second).toBeLessThan(first);
     expect(fireHeat(FIRST_PASS + REVISIT_SECONDS / 2)).toBeCloseTo(1, 1);
+  });
+});
+
+describe("global density points", () => {
+  it("logs the count into a weight and bins longitude into a heat sector", () => {
+    expect(sectorOf(-180)).toBe(0);
+    expect(sectorOf(180)).toBe(0);
+    expect(sectorOf(179)).toBe(23);
+    const points = densityPoints([
+      { lat: -15, lon: 0, n: 1 },
+      { lat: -15, lon: 10, n: 100 },
+    ]);
+    expect(points[1]!.weight).toBe(1);
+    expect(points[0]!.weight).toBeLessThan(points[1]!.weight);
+    expect(points[0]!.front).toBe(sectorOf(0));
+    expect(points[0]!.front).toBeGreaterThanOrEqual(0);
+    expect(points[0]!.front).toBeLessThan(24);
   });
 });
 
