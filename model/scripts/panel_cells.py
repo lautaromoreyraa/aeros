@@ -87,7 +87,8 @@ def _prepare(connection: sqlite3.Connection) -> None:
     )
     connection.execute("CREATE TABLE IF NOT EXISTS done (name TEXT PRIMARY KEY)")
     connection.execute(
-        "CREATE TABLE IF NOT EXISTS seen (zip TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (zip, name))"
+        "CREATE TABLE IF NOT EXISTS seen "
+        "(zip TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (zip, name))"
     )
 
 
@@ -108,7 +109,8 @@ def _drop_partial_snpp_2018(connection: sqlite3.Connection) -> None:
     if marked is not None:
         return
     deleted = connection.execute(
-        "DELETE FROM counts WHERE platform = 'SNPP' AND week >= '2018-01-01' AND week < '2019-01-01'"
+        "DELETE FROM counts WHERE platform = 'SNPP' "
+        "AND week >= '2018-01-01' AND week < '2019-01-01'"
     ).rowcount
     connection.commit()
     if deleted:
@@ -211,7 +213,11 @@ def _flush(connection: sqlite3.Connection, batch: dict, weekly: dict) -> None:
                 scan_sum = scan_sum + excluded.scan_sum
             """,
             [
-                (cell, week, platform, int(slot[0]), int(slot[1]), int(slot[2]), slot[3], slot[4], slot[5])
+                (
+                    cell, week, platform,
+                    int(slot[0]), int(slot[1]), int(slot[2]),
+                    slot[3], slot[4], slot[5],
+                )
                 for (cell, week, platform), slot in batch.items()
             ],
         )
@@ -228,7 +234,8 @@ def _flush(connection: sqlite3.Connection, batch: dict, weekly: dict) -> None:
 def _fit(connection: sqlite3.Connection):
     connection.execute("DELETE FROM weekly")
     connection.execute(
-        "INSERT INTO weekly (week, platform, n) SELECT week, platform, sum(n) FROM counts GROUP BY week, platform"
+        "INSERT INTO weekly (week, platform, n) "
+        "SELECT week, platform, sum(n) FROM counts GROUP BY week, platform"
     )
     connection.commit()
     cells = [

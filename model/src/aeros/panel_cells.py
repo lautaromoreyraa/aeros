@@ -78,7 +78,11 @@ def counts_to_frame(rows: pd.DataFrame, weekly: pd.DataFrame) -> pd.DataFrame:
         column = f"{platform.lower()}_ref_n"
         if column not in frame:
             frame[column] = 0.0
-    frame["stacked_n"] = frame[[f"{name.lower()}_n" if name in ("TERRA", "AQUA") else f"{name.lower()}_ref_n" for name in PLATFORMS]].sum(axis=1)
+    stacked = [
+        f"{name.lower()}_n" if name in ("TERRA", "AQUA") else f"{name.lower()}_ref_n"
+        for name in PLATFORMS
+    ]
+    frame["stacked_n"] = frame[stacked].sum(axis=1)
     day_of_year = frame["week"].dt.day_of_year + 3
     frame["season_sin"] = np.sin(2 * np.pi * day_of_year / 365.25)
     frame["season_cos"] = np.cos(2 * np.pi * day_of_year / 365.25)
@@ -92,7 +96,9 @@ def counts_to_frame(rows: pd.DataFrame, weekly: pd.DataFrame) -> pd.DataFrame:
 def _chain(frame: pd.DataFrame, weekly: pd.DataFrame) -> pd.DataFrame:
     totals = {
         (pd.Timestamp(week), platform): float(count)
-        for week, platform, count in weekly[["week", "platform", "n"]].itertuples(index=False, name=None)
+        for week, platform, count in weekly[["week", "platform", "n"]].itertuples(
+            index=False, name=None
+        )
     }
     original = reference.platform_gaps
 

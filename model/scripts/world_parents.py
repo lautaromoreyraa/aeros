@@ -103,9 +103,14 @@ def _flush(connection: sqlite3.Connection, rows: list[tuple]) -> None:
 
 
 def _emit(connection: sqlite3.Connection, out: Path) -> None:
-    months = [row[0] for row in connection.execute("SELECT DISTINCT month FROM counts ORDER BY month")]
+    months = [
+        row[0] for row in connection.execute("SELECT DISTINCT month FROM counts ORDER BY month")
+    ]
     month_index = {month: index for index, month in enumerate(months)}
-    parents = [row[0] for row in connection.execute("SELECT DISTINCT parent FROM counts ORDER BY parent")]
+    parents = [
+        row[0]
+        for row in connection.execute("SELECT DISTINCT parent FROM counts ORDER BY parent")
+    ]
     tiles = []
     index_parents = []
     for parent in parents:
