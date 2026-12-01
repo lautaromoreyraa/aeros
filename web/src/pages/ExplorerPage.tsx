@@ -1,10 +1,12 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useMemo, useState } from "react";
+import { cellToLatLng } from "h3-js";
 import type { CalendarQuery, CalendarRecord, Unit } from "../api/types";
 import { AnnualChart } from "../components/AnnualChart";
 import { AreaControls } from "../components/AreaControls";
 import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components/CalendarHeatmap";
 import { CriticalPeriodNote } from "../components/CriticalPeriodNote";
 import { DateRange } from "../components/DateRange";
+import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
 import { SiMark } from "../components/SiMark";
 import { MonthDetail } from "../components/MonthDetail";
@@ -18,6 +20,7 @@ import { areaLabel, boundsOf, cellsInArea, type BoundingBox } from "../util/area
 import { criticalPeriod } from "../util/criticalPeriod";
 import { calendarToCsv, csvFileName } from "../util/csv";
 import { SATELLITE_NAMES, formatCount, unitLabel } from "../util/format";
+import type { GlobalPreset } from "../util/globalRegions";
 import { formatMonth } from "../util/months";
 
 const HexMap = lazy(() => import("../components/HexMap"));
@@ -52,6 +55,29 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
   const [range, setRange] = useState({ start: region.firstMonth, end: region.lastMonth });
   const [view, setView] = useState<CalendarView>("harmonized");
   const [picked, setPicked] = useState<CalendarRecord | null>(null);
+  const [activePreset, setActivePreset] = useState<string | null>("gran-chaco");
+  const [flyTo, setFlyTo] = useState<{ longitude: number; latitude: number; zoom: number; key: number } | null>(null);
+  const [viewInfo, setViewInfo] = useState<{ resolution: number; visibleCount: number } | null>(null);
+
+  const handlePreset = useCallback((preset: GlobalPreset) => {
+    setActivePreset(preset.id);
+    setFlyTo((prev) => ({
+      longitude: preset.longitude,
+      latitude: preset.latitude,
+      zoom: preset.zoom,
+      key: (prev?.key ?? 0) + 1,
+    }));
+  }, []);
+
+  const handlePickCell = useCallback(
+    (cell: string | null) => {
+      if (!cell) return;
+      const [lat, lon] = cellToLatLng(cell);
+      onLocality?.({ lat, lon, zoom: 7 });
+      setFlyTo((prev) => ({ longitude: lon, latitude: lat, zoom: 7, key: (prev?.key ?? 0) + 1 }));
+    },
+    [onLocality],
+  );
 
   const views: { value: CalendarView; label: string }[] = [
     { value: "harmonized", label: lang === "es" ? "Armonizado" : "Harmonized" },
@@ -119,8 +145,17 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
             theme={theme}
             reducedMotion={reducedMotion}
             onLocality={onLocality}
+            onPick={handlePickCell}
+            flyTo={flyTo}
+            onViewChange={setViewInfo}
           />
         </Suspense>
+        <GlobalNavigator
+          activeId={activePreset}
+          onSelect={handlePreset}
+          resolution={viewInfo?.resolution}
+          visibleCount={viewInfo?.visibleCount}
+        />
         <SiMark place="map" />
         <div className="map__legend">
           <span>

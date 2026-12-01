@@ -13,9 +13,9 @@
   gap: var(--space-4);
   height: var(--header-height);
   padding: 0 var(--gutter);
-  border-bottom: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
-  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  background: rgb(5 8 12 / 0.86);
+  backdrop-filter: blur(14px);
 }
 
 .brand {
@@ -23,7 +23,9 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--color-accent);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-stretch: 122%;
+  font-weight: 750;
   font-size: var(--text-lg);
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -126,7 +128,8 @@
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  backdrop-filter: blur(10px);
   box-shadow: var(--shadow-panel);
 }
 
@@ -138,9 +141,77 @@
 }
 
 .panel__title {
+  font-family: var(--font-display);
+  font-stretch: 112%;
   font-size: var(--text-md);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+}
+
+.global-nav {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - 210px);
+  pointer-events: none;
+}
+
+.global-nav__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.global-nav__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 999px;
+  background: rgb(5 8 12 / 0.72);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  backdrop-filter: blur(10px);
+  transition: color 140ms var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.global-nav__pill:hover {
+  border-color: rgb(255 255 255 / 0.34);
+  color: var(--color-text);
+}
+
+.global-nav__pill.is-active {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 18%, rgb(5 8 12 / 0.85));
+  color: var(--color-text);
+}
+
+.global-nav__badge {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.global-nav__meta {
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 999px;
+  background: rgb(5 8 12 / 0.72);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(10px);
 }
 
 .panel__meta {

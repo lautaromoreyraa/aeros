@@ -13,6 +13,7 @@ import { type Rgb, VIRIDIS, sampleRamp, sqrtScale } from "../util/colorRamp";
 import { cellAlpha, columnScale } from "../util/columns";
 import { formatCount, unitLabel } from "../util/format";
 import { focusPadding, leaderEnd, type Point } from "../util/mapFocus";
+import { cullTotals, paddedBounds, resolutionForZoom, rollupTotals, viewportGrid } from "../util/viewportH3";
 import type { WindField } from "../util/wind";
 import { WindParticles } from "./WindParticles";
 import { BASEMAP, ON_TOP, areaLayers, initialView, rasterLayer, type Basemap } from "./mapLayers";
@@ -63,11 +64,14 @@ interface Props {
   wind?: { field: WindField; hour: number; playing: boolean; onToggle: () => void } | null;
   /** Close zoom loads the 300 km parent ring. Zooming back out drops those cells. */
   onLocality?: (place: Locality | null) => void;
+  flyTo?: { longitude: number; latitude: number; zoom: number; key: number } | null;
+  showGlobalGrid?: boolean;
+  onViewChange?: (view: { longitude: number; latitude: number; zoom: number; resolution: number; visibleCount: number }) => void;
 }
 
 export default function HexMap(props: Props) {
-  const { totals, selected, centers, showRaw, unit, area, drawing, draft, onAddVertex, theme, reducedMotion, onPick, describe, focus = null, panel, legible = false, wind = null, onLocality } = props;
-  const { t } = useI18n();
+  const { totals, selected, centers, showRaw, unit, area, drawing, draft, onAddVertex, theme, reducedMotion, onPick, describe, focus = null, panel, legible = false, wind = null, onLocality, flyTo = null, showGlobalGrid = true, onViewChange } = props;
+  const { lang, t } = useI18n();
   const ground = BASEMAP[props.basemap ?? theme];
   const groundId = props.basemap ?? theme;
   const ramp = props.ramp ?? VIRIDIS;
@@ -127,6 +131,18 @@ export default function HexMap(props: Props) {
     // Only a new focus moves the camera; dragging afterwards is the visitor's.
   }, [focus]);
 
+  useEffect(() => {
+    if (!flyTo) return;
+    owned.current = true;
+    setViewState((state) => ({
+      ...state,
+      longitude: flyTo.longitude,
+      latitude: flyTo.latitude,
+      zoom: flyTo.zoom,
+      ...(reducedMotion ? {} : { transitionDuration: 950, transitionInterpolator: new FlyToInterpolator({ curve: 1.25 }) }),
+    }));
+  }, [flyTo, reducedMotion]);
+
   // The particles project with the camera of the latest render.
   const latestView = useRef(viewState);
   latestView.current = viewState;
@@ -139,8 +155,38 @@ export default function HexMap(props: Props) {
     .map((value) => (value ?? 0).toFixed(5))
     .join(",");
 
+  const targetRes = resolutionForZoom(viewState.zoom);
+  const rolledTotals = useMemo(() => rollupTotals(totals, targetRes), [totals, targetRes]);
+  const bounds = useMemo(
+    () =>
+      paddedBounds(
+        viewState.longitude,
+        viewState.latitude,
+        viewState.zoom,
+        container.current?.clientWidth ?? 1200,
+        container.current?.clientHeight ?? 800,
+      ),
+    [viewState.longitude, viewState.latitude, viewState.zoom],
+  );
+  const visibleTotals = useMemo(() => cullTotals(rolledTotals, bounds, 650), [rolledTotals, bounds]);
+  const occupied = useMemo(() => new Set(visibleTotals.map((cell) => cell.cell)), [visibleTotals]);
+  const gridCells = useMemo(
+    () => (showGlobalGrid ? viewportGrid(viewState.latitude, viewState.longitude, viewState.zoom, bounds, occupied, 260) : []),
+    [showGlobalGrid, viewState.latitude, viewState.longitude, viewState.zoom, bounds, occupied],
+  );
+
+  useEffect(() => {
+    onViewChange?.({
+      longitude: viewState.longitude,
+      latitude: viewState.latitude,
+      zoom: viewState.zoom,
+      resolution: targetRes,
+      visibleCount: visibleTotals.length + gridCells.length,
+    });
+  }, [onViewChange, viewState.longitude, viewState.latitude, viewState.zoom, targetRes, visibleTotals.length, gridCells.length]);
+
   // Same scale for raw and harmonized so the toggle shows the real difference.
-  const max = useMemo(() => totals.reduce((value, cell) => Math.max(value, cell.harmonized, cell.stacked), 0), [totals]);
+  const max = useMemo(() => rolledTotals.reduce((value, cell) => Math.max(value, cell.harmonized, cell.stacked), 0), [rolledTotals]);
 
   const value = (cell: CellTotal) => (showRaw ? cell.stacked : cell.harmonized);
   const closeUp = legible || viewState.zoom >= LABELS_ON_TOP_ZOOM;
@@ -148,15 +194,34 @@ export default function HexMap(props: Props) {
   const heightScale = legible ? columnScale(Math.round(viewState.zoom * 10) / 10) : 1;
 
   const layers = useMemo(() => {
+    const gridStroke: [number, number, number, number] =
+      groundId === "light" ? [23, 24, 26, 36] : [238, 232, 223, 34];
+    const gridFill: [number, number, number, number] =
+      groundId === "light" ? [23, 24, 26, 6] : [251, 182, 26, 5];
     return [
       rasterLayer(`basemap-${groundId}`, ground.base, undefined, ground.maxZoom),
       // Seen from afar, place names sit under the columns: context, never
       // covering the data. Close up they go on top, so a town can be found;
       // a legible map keeps them there at every zoom.
       !closeUp && rasterLayer(`labels-${groundId}`, ground.labels),
+      showGlobalGrid &&
+        new H3HexagonLayer<string>({
+          id: "global-grid",
+          data: gridCells,
+          getHexagon: (cell) => cell,
+          extruded: false,
+          filled: true,
+          stroked: true,
+          getFillColor: gridFill,
+          getLineColor: gridStroke,
+          lineWidthMinPixels: 1,
+          pickable: !drawing && Boolean(onPick),
+          autoHighlight: Boolean(onPick),
+          highlightColor: [251, 182, 26, 48],
+        }),
       new H3HexagonLayer<CellTotal>({
         id: "cells",
-        data: totals,
+        data: visibleTotals,
         getHexagon: (cell) => cell.cell,
         extruded: true,
         elevationScale: heightScale,
@@ -178,7 +243,7 @@ export default function HexMap(props: Props) {
       ...areaLayers(area, draft, theme),
       closeUp && rasterLayer(`labels-top-${groundId}`, ground.labels, ON_TOP),
     ];
-  }, [totals, selected, showRaw, area, draft, drawing, theme, max, reducedMotion, ramp, closeUp, legible, heightScale, ground, groundId]);
+  }, [visibleTotals, gridCells, showGlobalGrid, selected, showRaw, area, draft, drawing, theme, max, reducedMotion, ramp, closeUp, legible, heightScale, ground, groundId, onPick]);
 
   // The line follows the camera, so it is recomputed on every view change.
   const anchorTotal = useMemo(() => totals.find((cell) => cell.cell === focus?.anchor), [totals, focus]);
@@ -195,8 +260,17 @@ export default function HexMap(props: Props) {
     leader = { from, to: leaderEnd(from, rect, panelElement.getBoundingClientRect()) };
   }
 
-  const tooltip = ({ object }: PickingInfo<CellTotal>) => {
+  const tooltip = ({ object, layer }: PickingInfo<CellTotal | string>) => {
     if (!object) return null;
+    if (typeof object === "string" || layer?.id === "global-grid") {
+      const id = typeof object === "string" ? object : object.cell;
+      const label = describe?.(id);
+      if (label) return { text: `${label}\n${id}`, className: "map-tooltip" };
+      return {
+        text: `H3 res ${resolutionForZoom(viewState.zoom)} · ${id}\n${lang === "es" ? "Clic para inspeccionar celda" : "Click to inspect cell"}`,
+        className: "map-tooltip",
+      };
+    }
     const label = describe?.(object.cell);
     // A town's name is shown as plain text so it is never read as HTML.
     if (label) return { text: `${label}\nTap to see what is happening here`, className: "map-tooltip" };
@@ -238,7 +312,11 @@ export default function HexMap(props: Props) {
         onClick={(info) => {
           if (drawing) {
             if (info.coordinate) onAddVertex([info.coordinate[0]!, info.coordinate[1]!]);
-          } else onPick?.((info.object as CellTotal | undefined)?.cell ?? null);
+          } else {
+            const obj = info.object as CellTotal | string | undefined;
+            const pickedCell = typeof obj === "string" ? obj : obj?.cell ?? null;
+            onPick?.(pickedCell);
+          }
         }}
       />
       {wind && (

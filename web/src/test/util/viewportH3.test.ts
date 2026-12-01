@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { latLngToCell } from "h3-js";
+import {
+  cullTotals,
+  inBounds,
+  paddedBounds,
+  resolutionForZoom,
+  rollupTotals,
+  viewportGrid,
+} from "../../util/viewportH3";
+
+describe("viewportH3", () => {
+  it("adapts H3 resolution to zoom level", () => {
+    expect(resolutionForZoom(1.5)).toBe(1);
+    expect(resolutionForZoom(3.5)).toBe(2);
+    expect(resolutionForZoom(5.5)).toBe(3);
+    expect(resolutionForZoom(7.2)).toBe(4);
+  });
+
+  it("rolls up finer cells to coarser parent resolution", () => {
+    const c1 = latLngToCell(-24.5, -60.5, 4);
+    const c2 = latLngToCell(-24.51, -60.51, 4);
+    const rolled = rollupTotals(
+      [
+        { cell: c1, harmonized: 10, stacked: 8 },
+        { cell: c2, harmonized: 15, stacked: 12 },
+      ],
+      2,
+    );
+    expect(rolled).toHaveLength(1);
+    expect(rolled[0]!.harmonized).toBe(25);
+    expect(rolled[0]!.stacked).toBe(20);
+  });
+
+  it("culls cells outside viewport bounds and caps count", () => {
+    const inside = latLngToCell(-24.5, -60.5, 3);
+    const outside = latLngToCell(40.0, 15.0, 3);
+    const bounds = paddedBounds(-60.5, -24.5, 5, 1000, 800, 0.1);
+    expect(inBounds(-60.5, -24.5, bounds)).toBe(true);
+    expect(inBounds(15.0, 40.0, bounds)).toBe(false);
+    const culled = cullTotals(
+      [
+        { cell: inside, harmonized: 5, stacked: 4 },
+        { cell: outside, harmonized: 99, stacked: 80 },
+      ],
+      bounds,
+    );
+    expect(culled.map((c) => c.cell)).toEqual([inside]);
+  });
+
+  it("builds a bounded viewport H3 grid excluding occupied cells", () => {
+    const bounds = paddedBounds(0, 20, 4, 800, 600, 0.1);
+    const center = latLngToCell(20, 0, resolutionForZoom(4));
+    const grid = viewportGrid(20, 0, 4, bounds, new Set([center]), 50);
+    expect(grid.length).toBeGreaterThan(0);
+    expect(grid.length).toBeLessThanOrEqual(50);
+    expect(grid).not.toContain(center);
+  });
+});

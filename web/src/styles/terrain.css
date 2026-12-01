@@ -51,7 +51,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  max-width: min(560px, calc(100% - 220px));
+  max-width: min(620px, calc(100% - 220px));
+}
+
+.terrain__toolbar .global-nav {
+  position: static;
+  max-width: none;
+  pointer-events: auto;
 }
 
 .terrain__zone {

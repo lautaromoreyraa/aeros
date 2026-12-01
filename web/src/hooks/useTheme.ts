@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { useMediaQuery } from "./useMediaQuery";
 
 export type ThemeChoice = "system" | "light" | "dark";
 const STORAGE_KEY = "aeros-theme";
@@ -16,8 +15,7 @@ function readChoice(): ThemeChoice {
 /** Follows the system theme until the visitor picks one; the pick is remembered per browser. */
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readChoice);
-  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
-  const resolved: "light" | "dark" = choice === "system" ? (systemDark ? "dark" : "light") : choice;
+  const resolved: "light" | "dark" = choice === "light" ? "light" : "dark";
 
   useEffect(() => {
     const root = document.documentElement;

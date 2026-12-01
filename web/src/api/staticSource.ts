@@ -129,7 +129,15 @@ export class StaticCalendarSource implements CalendarDataSource {
   private panel(unit: Unit, cell: string): Promise<CellPanel | null> {
     const key = `${unit}/${cell}`;
     const cached = this.panels.get(key);
-    if (cached) return cached;
+    if (cached) {
+      this.panels.delete(key);
+      this.panels.set(key, cached);
+      return cached;
+    }
+    if (this.panels.size >= 120) {
+      const oldest = this.panels.keys().next().value;
+      if (oldest !== undefined) this.panels.delete(oldest);
+    }
     const loading = getOptionalJson<CellPanel>(`${this.baseUrl}/panels/${cell}.json`).then((body) =>
       body && body.harmonized === true && body.unit === unit && body.cell === cell ? body : null,
     );
