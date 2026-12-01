@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -14,7 +14,7 @@ def _queries(url: str) -> dict[str, list[str]]:
     return parse_qs(urlparse(url).query)
 
 
-def fake_open_meteo(speed=10.0, direction=lambda lat, lon: 270.0, holes=0):
+def fake_open_meteo(speed=10.0, direction=lambda lat, lon: 270.0, holes=0, first_day=NOW):
     """A stand-in for the API: one entry per requested location, three days from 00:00 UTC."""
     calls: list[str] = []
 
@@ -23,7 +23,10 @@ def fake_open_meteo(speed=10.0, direction=lambda lat, lon: 270.0, holes=0):
         query = _queries(url)
         lats = [float(v) for v in query["latitude"][0].split(",")]
         lons = [float(v) for v in query["longitude"][0].split(",")]
-        times = [f"2026-11-{14 + d:02d}T{h:02d}:00" for d in range(3) for h in range(24)]
+        midnight = first_day.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        times = [
+            (midnight + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M") for h in range(3 * 24)
+        ]
         entries = []
         for lat, lon in zip(lats, lons, strict=True):
             speeds: list = [speed] * len(times)
@@ -152,7 +155,7 @@ def test_the_area_and_the_grid_are_validated():
 
 
 def test_the_command_writes_wind_json(tmp_path, monkeypatch):
-    monkeypatch.setattr(wind, "_get_json", fake_open_meteo())
+    monkeypatch.setattr(wind, "_get_json", fake_open_meteo(first_day=datetime.now(UTC)))
     target = tmp_path / "out" / "wind.json"
     assert cli.main(["wind", "--out", str(target), "--nx", "4", "--ny", "4", "--hours", "6"]) == 0
     written = json.loads(target.read_text())

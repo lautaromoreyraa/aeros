@@ -4,6 +4,8 @@ import { FlyToInterpolator, WebMercatorViewport, type MapViewState, type Picking
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
 import { cellToBoundary, cellToLatLng } from "h3-js";
 import type { Unit } from "../api/types";
+import type { Locality } from "../hooks/useRegion";
+import { DETAIL_ZOOM } from "../util/parents";
 import { useI18n } from "../i18n/I18nContext";
 import type { CellTotal } from "../util/aggregation";
 import { boundsOf, type Area, type LngLat } from "../util/area";
@@ -59,10 +61,12 @@ interface Props {
   legible?: boolean;
   /** Wind streaks over the columns, at one hour of the field, with its play control. */
   wind?: { field: WindField; hour: number; playing: boolean; onToggle: () => void } | null;
+  /** Close zoom loads the 300 km parent ring. Zooming back out drops those cells. */
+  onLocality?: (place: Locality | null) => void;
 }
 
 export default function HexMap(props: Props) {
-  const { totals, selected, centers, showRaw, unit, area, drawing, draft, onAddVertex, theme, reducedMotion, onPick, describe, focus = null, panel, legible = false, wind = null } = props;
+  const { totals, selected, centers, showRaw, unit, area, drawing, draft, onAddVertex, theme, reducedMotion, onPick, describe, focus = null, panel, legible = false, wind = null, onLocality } = props;
   const { t } = useI18n();
   const ground = BASEMAP[props.basemap ?? theme];
   const groundId = props.basemap ?? theme;
@@ -77,6 +81,7 @@ export default function HexMap(props: Props) {
   // map's life: the container can still be unsized when the map mounts, and it
   // changes whenever the layout does.
   const owned = useRef(false);
+  const localityTimer = useRef(0);
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -211,7 +216,20 @@ export default function HexMap(props: Props) {
           // A change without a gesture or a transition is the controller echoing
           // the last state it knew, which can be stale against a framing we just
           // set; taking it would put the old camera back.
-          if (gesture || interactionState?.inTransition) setViewState(next as MapViewState);
+          if (gesture || interactionState?.inTransition) {
+            const view = next as MapViewState;
+            setViewState(view);
+            if (onLocality) {
+              window.clearTimeout(localityTimer.current);
+              localityTimer.current = window.setTimeout(() => {
+                onLocality(
+                  view.zoom >= DETAIL_ZOOM
+                    ? { lat: view.latitude, lon: view.longitude, zoom: view.zoom }
+                    : null,
+                );
+              }, 400);
+            }
+          }
         }}
         controller={{ doubleClickZoom: !drawing, dragRotate: !drawing }}
         layers={layers}
