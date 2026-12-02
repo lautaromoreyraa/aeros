@@ -333,8 +333,8 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
           </div>
           <p className="terrain__legend">
             {lang === "es"
-              ? `Más alta y más roja: mayor actividad de fuego acumulada desde ${yearOf(region.firstMonth)}.`
-              : `Taller and redder: higher fire risk in that area since ${yearOf(region.firstMonth)}.`}
+              ? `Más alta y más naranja: mayor actividad de fuego acumulada desde ${yearOf(region.firstMonth)}.`
+              : `Taller and more orange: higher fire activity in that area since ${yearOf(region.firstMonth)}.`}
           </p>
           {windState?.status === "error" && (
             <p className="terrain__legend" role="status">
