@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  BLAZE,
   DIVERGING,
-  VIRIDIS,
+  EMBER,
   luminance,
   ratioScale,
   readableTextOn,
@@ -13,20 +12,25 @@ import {
 
 describe("sampleRamp", () => {
   it("returns the end stops at 0 and 1 and clamps outside", () => {
-    expect(sampleRamp(VIRIDIS, 0)).toEqual(VIRIDIS[0]);
-    expect(sampleRamp(VIRIDIS, 1)).toEqual(VIRIDIS[8]);
-    expect(sampleRamp(VIRIDIS, -3)).toEqual(VIRIDIS[0]);
-    expect(sampleRamp(VIRIDIS, 7)).toEqual(VIRIDIS[8]);
-    expect(sampleRamp(VIRIDIS, Number.NaN)).toEqual(VIRIDIS[0]);
+    expect(sampleRamp(EMBER, 0)).toEqual(EMBER[0]);
+    expect(sampleRamp(EMBER, 1)).toEqual(EMBER[6]);
+    expect(sampleRamp(EMBER, -3)).toEqual(EMBER[0]);
+    expect(sampleRamp(EMBER, 7)).toEqual(EMBER[6]);
+    expect(sampleRamp(EMBER, Number.NaN)).toEqual(EMBER[0]);
   });
 
   it("interpolates between neighbouring stops", () => {
     expect(sampleRamp([[0, 0, 0], [100, 200, 50]], 0.5)).toEqual([50, 100, 25]);
   });
 
-  it("gets brighter monotonically along viridis, so it reads in greyscale", () => {
-    const steps = Array.from({ length: 21 }, (_, i) => luminance(sampleRamp(VIRIDIS, i / 20)));
+
+  it("gets brighter monotonically along the ember ramp, so more fire always reads brighter", () => {
+    const steps = Array.from({ length: 31 }, (_, i) => luminance(sampleRamp(EMBER, i / 30)));
     for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
+  });
+
+  it("keeps every ember stop at 3:1 or more on the black dashboard, as graphics need", () => {
+    for (const stop of EMBER) expect((luminance(stop) + 0.05) / 0.05).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -52,29 +56,12 @@ describe("scales", () => {
     expect(g).toBe(b);
   });
 
-  it("runs from bluish-white (null) through yellow (low) to red (high fire)", () => {
-    // t=0: bluish-white — blue channel dominates, high lightness
-    const [r0, g0, b0] = BLAZE[0]!;
-    expect(b0).toBeGreaterThan(200);
-    expect(r0).toBeGreaterThan(200);
-    expect(g0).toBeGreaterThan(200);
-    // t=1: red — red channel dominates
-    const [rn, gn, bn] = BLAZE[BLAZE.length - 1]!;
-    expect(rn).toBeGreaterThan(180);
-    expect(gn).toBeLessThan(80);
-    expect(bn).toBeLessThan(80);
-    // mid-point (yellow): green and red both high, blue low
-    const [rm, gm, bm] = sampleRamp(BLAZE, 0.33);
-    expect(rm).toBeGreaterThan(220);
-    expect(gm).toBeGreaterThan(170);
-    expect(bm).toBeLessThan(80);
-  });
 });
 
 describe("labels on swatches", () => {
   it("uses white on dark purple and black on yellow", () => {
-    expect(readableTextOn(VIRIDIS[0]!)).toBe("#fff");
-    expect(readableTextOn(VIRIDIS[8]!)).toBe("#000");
+    expect(readableTextOn(EMBER[0]!)).toBe("#fff");
+    expect(readableTextOn(EMBER[6]!)).toBe("#000");
   });
 
   it("formats CSS colours", () => {

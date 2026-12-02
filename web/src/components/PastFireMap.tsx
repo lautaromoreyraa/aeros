@@ -98,7 +98,8 @@ export default function PastFireMap({ fire, cells, current, timeOf }: Props) {
       {view && (
         <DeckGL
           key={resets}
-          initialViewState={view}
+          viewState={view}
+          onViewStateChange={({ viewState: next }) => setView(next as MapViewState)}
           controller={{ dragRotate: false }}
           layers={layers}
           getTooltip={tooltip as never}

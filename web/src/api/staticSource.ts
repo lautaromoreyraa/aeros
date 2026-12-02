@@ -35,6 +35,18 @@ export async function getOptionalJson<T>(url: string): Promise<T | null> {
   return (await response.json()) as T;
 }
 
+export async function getOptionalStaticJson<T>(url: string): Promise<T | null> {
+  const response = await fetch(url);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("text/html")) {
+    console.warn(`${url} answered with the HTML fallback; treating it as not published`);
+    return null;
+  }
+  return (await response.json()) as T;
+}
+
 /**
  * Serves the demo artifacts copied to `public/data/<unit>/` and aggregates the
  * selected cells in the browser, with the same rules the model uses for the
@@ -64,7 +76,7 @@ export class StaticCalendarSource implements CalendarDataSource {
     // Validation, drift, metadata and the critical period are context: the
     // calendar works without them.
     const optional = <T>(name: string, fallback: T) => getJson<T>(`${base}/${name}`).catch(() => fallback);
-    const parents = getOptionalJson<ParentIndex>(`${base}/parents/index.json`);
+    const parents = getOptionalStaticJson<ParentIndex>(`${base}/parents/index.json`);
     const region = Promise.all([
       parents.then((index) => (index ? cellsFromParents(index) : getJson<CellsMonthly>(`${base}/cells_monthly.json`))),
       getJson<CalendarRecord[]>(`${base}/calendar_region.json`),
@@ -129,8 +141,16 @@ export class StaticCalendarSource implements CalendarDataSource {
   private panel(unit: Unit, cell: string): Promise<CellPanel | null> {
     const key = `${unit}/${cell}`;
     const cached = this.panels.get(key);
-    if (cached) return cached;
-    const loading = getOptionalJson<CellPanel>(`${this.baseUrl}/panels/${cell}.json`).then((body) =>
+    if (cached) {
+      this.panels.delete(key);
+      this.panels.set(key, cached);
+      return cached;
+    }
+    if (this.panels.size >= 120) {
+      const oldest = this.panels.keys().next().value;
+      if (oldest !== undefined) this.panels.delete(oldest);
+    }
+    const loading = getOptionalStaticJson<CellPanel>(`${this.baseUrl}/panels/${cell}.json`).then((body) =>
       body && body.harmonized === true && body.unit === unit && body.cell === cell ? body : null,
     );
     this.panels.set(key, loading);
@@ -151,10 +171,10 @@ export class StaticCalendarSource implements CalendarDataSource {
   }
 
   earlyWarning(): Promise<EarlyWarning | null> {
-    return getOptionalJson<EarlyWarning>(`${this.baseUrl}/early_warning.json`);
+    return getOptionalStaticJson<EarlyWarning>(`${this.baseUrl}/early_warning.json`);
   }
 
   forecast(): Promise<Forecast | null> {
-    return getOptionalJson<Forecast>(`${this.baseUrl}/forecast.json`);
+    return getOptionalStaticJson<Forecast>(`${this.baseUrl}/forecast.json`);
   }
 }

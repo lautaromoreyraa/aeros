@@ -13,9 +13,8 @@
   gap: var(--space-4);
   height: var(--header-height);
   padding: 0 var(--gutter);
-  border-bottom: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
-  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--hairline);
+  background: rgb(0 0 0 / 0.92);
 }
 
 .brand {
@@ -23,7 +22,9 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--color-accent);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-stretch: 122%;
+  font-weight: 750;
   font-size: var(--text-lg);
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -40,7 +41,7 @@
   min-height: 36px;
   padding: 0 var(--space-3) 0 var(--space-2);
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
@@ -98,11 +99,11 @@
 .explorer__map {
   grid-area: map;
   position: relative;
-  min-height: clamp(380px, 48vh, 560px);
+  min-height: clamp(420px, 62vh, 720px);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
+  border: 1px solid var(--hairline);
+  background: #000;
 }
 
 .explorer__side {
@@ -138,9 +139,78 @@
 }
 
 .panel__title {
+  font-family: var(--font-display);
+  font-stretch: 122%;
   font-size: var(--text-md);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+}
+
+.global-nav {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - 230px);
+  pointer-events: none;
+}
+
+.global-nav__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.global-nav__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--overlay);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  transition: color 140ms var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.global-nav__pill:hover {
+  border-color: rgb(255 255 255 / 0.34);
+  color: var(--color-text);
+}
+
+.global-nav__pill.is-active {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: #000;
+}
+
+.global-nav__badge {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.global-nav__meta {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: var(--radius-sm);
+  background: var(--overlay);
+  color: var(--color-flare);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .panel__meta {
@@ -192,8 +262,8 @@ fieldset.segmented {
 .chip {
   min-height: 32px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-sm);
   background: transparent;
   font-size: var(--text-xs);
   font-weight: 600;
@@ -206,16 +276,34 @@ fieldset.segmented {
 }
 
 .summary__total {
-  font-size: var(--text-xl);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-stretch: 118%;
+  font-size: clamp(2rem, 2.6vw, 2.75rem);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.metric {
+  display: inline-block;
+  font-weight: inherit;
+  padding-right: 0.04em;
+  background: var(--gradient-fire);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
 }
 
 .summary__total span {
   display: block;
+  margin-top: var(--space-1);
+  font-family: var(--font-sans);
+  font-stretch: 100%;
   font-size: var(--text-sm);
   font-weight: 500;
+  line-height: 1.4;
   color: var(--color-text-muted);
   letter-spacing: 0;
 }
@@ -236,7 +324,7 @@ fieldset.segmented {
 }
 
 .month-detail__eyebrow {
-  color: var(--color-text-muted);
+  color: var(--color-flare);
   font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
@@ -248,12 +336,17 @@ fieldset.segmented {
 }
 
 .month-detail__value {
+  font-family: var(--font-display);
+  font-stretch: 115%;
   font-size: var(--text-lg);
   font-weight: 700;
+  color: var(--color-flare);
   font-variant-numeric: tabular-nums;
 }
 
 .month-detail__value span {
+  font-family: var(--font-sans);
+  font-stretch: 100%;
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--color-text-muted);
@@ -317,25 +410,23 @@ fieldset.segmented {
 .map__button {
   min-height: 36px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  background: var(--overlay);
   font-size: var(--text-xs);
   font-weight: 600;
-  backdrop-filter: blur(8px);
 }
 
 .map__legend {
   position: absolute;
   left: var(--space-3);
-  top: var(--space-3);
+  bottom: var(--space-5);
   max-width: min(60%, 340px);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  background: var(--overlay);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
-  backdrop-filter: blur(8px);
   pointer-events: none;
 }
 
@@ -344,8 +435,8 @@ fieldset.segmented {
   right: 0;
   bottom: 0;
   padding: 2px var(--space-2);
-  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
-  font-size: 10px;
+  background: var(--overlay);
+  font-size: 11px;
   color: var(--color-text-muted);
 }
 
@@ -355,8 +446,9 @@ fieldset.segmented {
 
 .map-tooltip {
   padding: var(--space-2) var(--space-3) !important;
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
-  background: var(--color-surface) !important;
+  background: rgb(0 0 0 / 0.94) !important;
   color: var(--color-text) !important;
   font: var(--text-xs) / 1.4 var(--font-sans);
   white-space: pre-line;

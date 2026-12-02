@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { latLngToCell } from "h3-js";
-import { StaticCalendarSource } from "../../api/staticSource";
+import { StaticCalendarSource, getOptionalJson, getOptionalStaticJson } from "../../api/staticSource";
 import { cellOnScreen } from "../../util/parents";
 import type { CalendarRecord, CellsMonthly } from "../../api/types";
 import { monthKey } from "../../util/months";
@@ -142,5 +142,22 @@ describe("StaticCalendarSource", () => {
   it("keeps each unit as its own dataset", async () => {
     stubFetch();
     await expect(new StaticCalendarSource("/data").loadRegion("cell_days")).rejects.toThrow("/data/cell_days/");
+  });
+
+  it("treats an HTML SPA fallback response as missing optional JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<!doctype html><html></html>", { status: 200, headers: { "content-type": "text/html" } })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await expect(getOptionalStaticJson("/data/hotspots/parents/index.json")).resolves.toBeNull();
+  });
+
+  it("keeps an HTML answer from the alerts API as an error, not as no alert", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<!doctype html><html></html>", { status: 200, headers: { "content-type": "text/html" } })),
+    );
+    await expect(getOptionalJson("/api/early-warning")).rejects.toThrow();
   });
 });

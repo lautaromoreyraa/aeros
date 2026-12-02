@@ -55,7 +55,7 @@ export function SectorList({ rows, selectedId, onSelect }: Props) {
                 <small>{row.place}</small>
               </span>
               <span className="sector-list__value">{formatCount(row.record?.harmonized ?? null)}</span>
-              <span className={`chip chip--${verdict}`} title={VERDICT_LABELS[verdict]}>
+              <span className={`verdict-chip verdict-chip--${verdict}`} title={VERDICT_LABELS[verdict]}>
                 {formatRatio(row.record?.anomaly_ratio ?? null)}
               </span>
             </button>
