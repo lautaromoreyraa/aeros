@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { CalendarRecord, Unit } from "../api/types";
 import { useI18n } from "../i18n/I18nContext";
 import { SiMark } from "./SiMark";
-import { DIVERGING, VIRIDIS, ratioScale, readableTextOn, sampleRamp, sqrtScale, toCss } from "../util/colorRamp";
+import { DIVERGING, EMBER, ratioScale, readableTextOn, sampleRamp, sqrtScale, toCss } from "../util/colorRamp";
 import { monthLabel } from "../util/months";
 import { coverageLabel, coverageOf, formatCount, formatRatio, unitLabel } from "../util/format";
 
@@ -35,7 +35,7 @@ export function countScaleMax(records: CalendarRecord[]): number {
 export function colorFor(record: CalendarRecord, view: CalendarView, max: number) {
   return view === "anomaly"
     ? sampleRamp(DIVERGING, ratioScale(record.anomaly_ratio))
-    : sampleRamp(VIRIDIS, sqrtScale(valueOf(record, view), max));
+    : sampleRamp(EMBER, sqrtScale(valueOf(record, view), max));
 }
 
 function describe(record: CalendarRecord, view: CalendarView, unit: Unit, lang: "en" | "es"): string {

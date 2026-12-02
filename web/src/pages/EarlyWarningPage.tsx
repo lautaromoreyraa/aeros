@@ -3,11 +3,13 @@ import type { EarlyWarning } from "../api/types";
 import { AlertBanner } from "../components/AlertBanner";
 import { FireReport } from "../components/FireReport";
 import { FireWeatherDays } from "../components/FireWeatherDays";
+import { GlobalNavigator } from "../components/GlobalNavigator";
 import { SiMark } from "../components/SiMark";
 import type { RiskCell } from "../components/RiskMap";
 import { useFireWeather } from "../hooks/useFireWeather";
 import type { Loadable } from "../hooks/useOutlook";
 import type { LoadedRegion } from "../hooks/useRegion";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { ratioColor } from "../util/forecast";
 import { alertDecision, calmMessage, daysBetween, formatDay, formatPValue, windowCoverage } from "../util/earlyWarning";
@@ -32,6 +34,7 @@ interface Props {
 
 export function EarlyWarningPage({ state, onRetry, region, theme }: Props) {
   const { lang, t } = useI18n();
+  const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
   const report = state.status === "ready" ? state.data : null;
   const decision = useMemo(() => alertDecision(report), [report]);
   const context = useMemo(() => region.centers.map((cell) => cell.cell), [region.centers]);
@@ -110,8 +113,14 @@ export function EarlyWarningPage({ state, onRetry, region, theme }: Props) {
 
       <section className="outlook__map" aria-label={t.earlyWarning.mapAria}>
         <Suspense fallback={<div className="map map--loading">{t.earlyWarning.mapLoading}</div>}>
-          <RiskMap cells={mapCells} context={context} centers={centers} theme={theme} />
+          <RiskMap cells={mapCells} context={context} centers={centers} theme={theme} flyTo={flyTo} onViewChange={onViewChange} />
         </Suspense>
+        <GlobalNavigator
+          activeId={activePreset}
+          onSelect={selectPreset}
+          resolution={viewInfo?.resolution}
+          visibleCount={viewInfo?.visibleCount}
+        />
         <SiMark place="map" />
         <div className="map__legend">
           <span>{decision.cells.length > 0 ? t.earlyWarning.legendOutlined : t.earlyWarning.legendNone}</span>
@@ -185,7 +194,7 @@ export function EarlyWarningPage({ state, onRetry, region, theme }: Props) {
               {t.earlyWarning.studyRegion}
             </h2>
             <p className="summary__total">
-              {formatCount(report.region.observed)}
+              <strong className="metric">{formatCount(report.region.observed)}</strong>
               <span> {t.earlyWarning.hotspotsObserved}</span>
             </p>
             <dl className="month-detail__list">

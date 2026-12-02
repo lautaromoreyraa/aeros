@@ -200,6 +200,13 @@ export interface Forecast {
  */
 export interface CalendarDataSource {
   loadRegion(unit: Unit): Promise<RegionData>;
+  /** Present when the dataset is cut into parent tiles. Absent on the API source. */
+  loadRing?(unit: Unit, lat: number, lon: number): Promise<CellsMonthly>;
+  /**
+   * The one cell on screen, or the alerting cell. Absent on the API source.
+   * A missing file is `null`, not an error: the study region stays up.
+   */
+  loadCell?(unit: Unit, cell: string): Promise<(RegionData & { placeCell: string }) | null>;
   calendar(query: CalendarQuery): Promise<CalendarRecord[]>;
   earlyWarning(): Promise<EarlyWarning | null>;
   forecast(): Promise<Forecast | null>;

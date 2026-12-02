@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StaticCalendarSource } from "../../api/staticSource";
+import { latLngToCell } from "h3-js";
+import { StaticCalendarSource, getOptionalJson, getOptionalStaticJson } from "../../api/staticSource";
+import { cellOnScreen } from "../../util/parents";
 import type { CalendarRecord, CellsMonthly } from "../../api/types";
 import { monthKey } from "../../util/months";
 
@@ -54,7 +56,9 @@ describe("StaticCalendarSource", () => {
     const source = new StaticCalendarSource("/data");
     const region = await source.loadRegion("hotspots");
     await source.calendar({ unit: "hotspots", cells: null, start: 0, end: Number.MAX_SAFE_INTEGER });
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    // The parent index is probed first. A miss falls back to cells_monthly.json.
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledWith("/data/hotspots/parents/index.json");
     expect(region).toMatchObject({ unit: "hotspots", meta: { reference_chain: ["SNPP", "NOAA20"] } });
     expect(region.criticalPeriod?.months).toEqual([1]);
   });
@@ -82,8 +86,78 @@ describe("StaticCalendarSource", () => {
     await expect(source.loadRegion("hotspots")).resolves.toMatchObject({ morning: [] });
   });
 
+  it("uses the parent rollup and does not download cells_monthly.json", async () => {
+    files["/data/hotspots/parents/index.json"] = {
+      parent_resolution: 3,
+      resolution: 4,
+      ring: 3,
+      harmonized: true,
+      months: ["2001-01"],
+      columns: ["month_index", "harmonized", "variance", "stacked_raw"],
+      parents: [{ parent: "parent-a", lat: -25, lon: -60, cells: 1, values: [[0, 9, 0, 4]] }],
+    };
+    const fetchMock = stubFetch(new Set(["/data/hotspots/cells_monthly.json"]));
+    const region = await new StaticCalendarSource("/data").loadRegion("hotspots");
+    expect(region.cells.cells.map((cell) => cell.cell)).toEqual(["parent-a"]);
+    expect(fetchMock).not.toHaveBeenCalledWith("/data/hotspots/cells_monthly.json");
+    delete files["/data/hotspots/parents/index.json"];
+  });
+
+  it("loads only the cell on screen, and does not fetch a neighbor or an index", async () => {
+    const lat = -25.3;
+    const lon = -60.2;
+    const cell = cellOnScreen(lat, lon, 7);
+    const neighbor = latLngToCell(10, 20, 4);
+    files[`/data/panels/${cell}.json`] = {
+      cell,
+      resolution: 4,
+      harmonized: true,
+      unit: "hotspots",
+      model: "boosted_offset",
+      months: ["2001-01"],
+      columns: ["month_index", "harmonized", "variance", "stacked_raw"],
+      values: [[0, 4, 0.2, 9]],
+      calendar: [record(2001, 4)],
+      expected_by_month: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    };
+    const fetchMock = stubFetch();
+    const source = new StaticCalendarSource("/data");
+    const place = await source.loadCell("hotspots", cell);
+    expect(place?.cells.cells.map((row) => row.cell)).toEqual([cell]);
+    expect(place?.region[0]?.harmonized).toBe(4);
+    const again = await source.calendar({
+      unit: "hotspots",
+      cells: [cell],
+      start: 0,
+      end: Number.MAX_SAFE_INTEGER,
+    });
+    expect(again[0]?.harmonized).toBe(4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(`/data/panels/${cell}.json`);
+    expect(fetchMock).not.toHaveBeenCalledWith(`/data/panels/${neighbor}.json`);
+    expect(fetchMock).not.toHaveBeenCalledWith("/data/hotspots/parents/index.json");
+    delete files[`/data/panels/${cell}.json`];
+  });
+
   it("keeps each unit as its own dataset", async () => {
     stubFetch();
     await expect(new StaticCalendarSource("/data").loadRegion("cell_days")).rejects.toThrow("/data/cell_days/");
+  });
+
+  it("treats an HTML SPA fallback response as missing optional JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<!doctype html><html></html>", { status: 200, headers: { "content-type": "text/html" } })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await expect(getOptionalStaticJson("/data/hotspots/parents/index.json")).resolves.toBeNull();
+  });
+
+  it("keeps an HTML answer from the alerts API as an error, not as no alert", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<!doctype html><html></html>", { status: 200, headers: { "content-type": "text/html" } })),
+    );
+    await expect(getOptionalJson("/api/early-warning")).rejects.toThrow();
   });
 });

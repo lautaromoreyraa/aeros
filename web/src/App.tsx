@@ -22,15 +22,29 @@ const onDashboardUrl = () => window.location.hash === DASHBOARD_HASH;
 
 export default function App() {
   const [unit, setUnit] = useState<Unit>("hotspots");
-  const { state, retry } = useRegion(unit);
+  const { state, retry, showLocality, showAlert } = useRegion(unit);
   const { resolved } = useTheme();
   const [section, setSection] = useState<Section>("calendar");
   const selection = useAreaSelection();
   const warning = useEarlyWarning();
   const forecast = useForecast();
   const report = warning.state.status === "ready" ? warning.state.data : null;
-  const decision = useMemo(() => alertDecision(report), [report]);
+  const placeCell = state.data?.placeCell;
+  // An alert for another place is not the alert of the cell on screen.
+  const placeReport = useMemo(() => {
+    if (!report || !placeCell) return report;
+    const cells = report.cells.filter((cell) => cell.cell === placeCell);
+    return cells.length === report.cells.length && cells.length > 0
+      ? report
+      : { ...report, region: null, cells };
+  }, [report, placeCell]);
+  const decision = useMemo(() => alertDecision(placeReport), [placeReport]);
   const [onLanding, setOnLanding] = useState(() => !onDashboardUrl());
+  // The open alert names one cell. A place on screen still wins inside the loader.
+  const alertId = onLanding ? null : (alertDecision(report).cells[0]?.cell ?? null);
+  useEffect(() => {
+    showAlert(alertId);
+  }, [alertId, showAlert]);
   // The dashboard first mounts when the visitor leaves the landing: its
   // deck.gl maps would compile their shaders on the same thread as the globe.
   // Once mounted it stays, so a visit to the landing keeps the chosen area.
@@ -100,6 +114,7 @@ export default function App() {
                   unit={unit}
                   onUnitChange={setUnit}
                   selection={selection}
+                  onLocality={showLocality}
                 />
               </div>
             )}
@@ -108,12 +123,21 @@ export default function App() {
                 region={state.data}
                 unit={unit}
                 onUnitChange={setUnit}
-                earlyWarning={report}
+                earlyWarning={placeReport}
                 alertDecision={decision}
               />
             )}
             {state.data && section === "warning" && (
-              <EarlyWarningPage state={warning.state} onRetry={warning.retry} region={state.data} theme={resolved} />
+              <EarlyWarningPage
+                state={
+                  placeCell && warning.state.status === "ready" && placeReport
+                    ? { ...warning.state, data: placeReport }
+                    : warning.state
+                }
+                onRetry={warning.retry}
+                region={state.data}
+                theme={resolved}
+              />
             )}
             {state.data && section === "forecast" && (
               <ForecastPage

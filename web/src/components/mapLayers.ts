@@ -26,6 +26,8 @@ export const BASEMAP = {
     base: tiles("Canvas/World_Dark_Gray_Base"),
     labels: tiles("Canvas/World_Dark_Gray_Reference"),
     maxZoom: 16,
+    tint: [96, 96, 96] as [number, number, number],
+    labelTint: [200, 196, 190] as [number, number, number],
     attribution: `Basemap: ${STREET_CREDIT}`,
   },
   physical: {
@@ -36,6 +38,8 @@ export const BASEMAP = {
     // The relief stops at 8; past it the last tiles are stretched, which a
     // shaded relief tolerates while the names above stay sharp.
     maxZoom: 8,
+    tint: [92, 94, 100] as [number, number, number],
+    labelTint: [205, 200, 192] as [number, number, number],
     attribution: `Basemap: US National Park Service, Esri; borders and places: ${STREET_CREDIT}`,
   },
 };
@@ -49,7 +53,7 @@ export const SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/W
 export const SATELLITE_ATTRIBUTION = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community";
 
 /** `parameters` lets a layer draw over the 3D columns, as place names do close up. */
-export function rasterLayer(id: string, url: string, parameters?: typeof ON_TOP, maxZoom = 16) {
+export function rasterLayer(id: string, url: string, parameters?: typeof ON_TOP, maxZoom = 16, tint?: [number, number, number]) {
   return new TileLayer<ImageBitmap>({
     id,
     data: url,
@@ -64,6 +68,7 @@ export function rasterLayer(id: string, url: string, parameters?: typeof ON_TOP,
         image: sub.data,
         bounds: [min[0] ?? 0, min[1] ?? 0, max[0] ?? 0, max[1] ?? 0],
         ...(parameters && { parameters }),
+        ...(tint && { tintColor: tint }),
       });
     },
   });

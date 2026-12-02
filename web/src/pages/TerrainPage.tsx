@@ -1,8 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { gridDisk } from "h3-js";
+import { cellToLatLng, getResolution, gridDisk } from "h3-js";
 import type { EarlyWarning, Unit } from "../api/types";
 import { AnnualChart } from "../components/AnnualChart";
 import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components/CalendarHeatmap";
+import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
 import { TerrainFacts } from "../components/TerrainFacts";
 import { SiMark } from "../components/SiMark";
@@ -16,10 +17,11 @@ import { useRememberedChoice } from "../hooks/useRememberedChoice";
 import type { LoadedRegion } from "../hooks/useRegion";
 import { useSectorCalendars } from "../hooks/useSectorCalendars";
 import { useWind } from "../hooks/useWind";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, yearlyTotals, type CellTotal } from "../util/aggregation";
 import type { Area, LngLat } from "../util/area";
-import { BLAZE, toCss } from "../util/colorRamp";
+import { EMBER, toCss } from "../util/colorRamp";
 import { criticalPeriod } from "../util/criticalPeriod";
 import type { AlertDecision } from "../util/earlyWarning";
 import { daysAhead, nodesNear, summarizeDays } from "../util/fireWeather";
@@ -94,6 +96,8 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
   const [tab, setTab] = useState<Tab>("overview");
   const [month, setMonth] = useState(region.lastMonth);
   const [playing, setPlaying] = useState(false);
+  const [globalCell, setGlobalCell] = useState<string | null>(null);
+  const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
 
   const tabs: { value: Tab; label: string }[] = [
     { value: "overview", label: lang === "es" ? "Resumen" : "Overview" },
@@ -158,13 +162,22 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
 
   const close = useCallback(() => {
     setSectorId(null);
+    setGlobalCell(null);
     setAnchor(null);
     setTapped(false);
   }, []);
   const pick = useCallback(
     (cell: string | null) => {
-      const id = cell ? sectorOfCell.get(cell) : undefined;
-      if (!cell || !id) return close();
+      if (!cell) return close();
+      const id = sectorOfCell.get(cell);
+      if (!id) {
+        setSectorId(null);
+        setGlobalCell(cell);
+        setAnchor(cell);
+        setTapped(true);
+        return;
+      }
+      setGlobalCell(null);
       setSectorId(id);
       setAnchor(cell);
       setTapped(true);
@@ -268,7 +281,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             onAddVertex={NOTHING}
             theme="dark"
             reducedMotion={reducedMotion}
-            ramp={BLAZE}
+            ramp={EMBER}
             legible
             onPick={pick}
             focus={mapFocus}
@@ -276,11 +289,19 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             wind={wind}
             basemap="physical"
             describe={describe}
+            flyTo={flyTo}
+            onViewChange={onViewChange}
           />
         </Suspense>
         <SiMark place="map" dark />
 
         <div className="terrain__toolbar">
+          <GlobalNavigator
+            activeId={activePreset}
+            onSelect={selectPreset}
+            resolution={viewInfo?.resolution}
+            visibleCount={viewInfo?.visibleCount}
+          />
           <fieldset className="segmented" aria-label={t.explorer.hotspots}>
             {UNITS.map((option) => (
               <label key={option}>
@@ -307,7 +328,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             <span>{t.terrain.lessFire}</span>
             <span
               className="terrain__ramp"
-              style={{ background: `linear-gradient(to right, ${BLAZE.map((stop) => toCss(stop)).join(", ")})` }}
+              style={{ background: `linear-gradient(to right, ${EMBER.map((stop) => toCss(stop)).join(", ")})` }}
               aria-hidden="true"
             />
             <span>{t.terrain.moreFire}</span>
@@ -331,6 +352,39 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             </p>
           )}
         </div>
+
+        {globalCell && !current && (
+          <aside ref={panelRef} className="terrain__panel" aria-labelledby="terrain-global-title">
+            <div className="terrain__head">
+              <div>
+                <h2 id="terrain-global-title" className="panel__title">
+                  H3 · {globalCell}
+                </h2>
+                <p className="summary__note">
+                  {(() => {
+                    const [lat, lon] = cellToLatLng(globalCell);
+                    return `Res ${getResolution(globalCell)} · ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+                  })()}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="terrain__close"
+                onClick={close}
+                aria-label={lang === "es" ? "Cerrar" : "Close"}
+              >
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path d="M3 3l10 10M13 3 3 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+            <p className="summary__note">
+              {lang === "es"
+                ? "Celda H3 global activa. Los paneles históricos armonizados se cargan automáticamente para regiones con archivo publicado."
+                : "Active global H3 cell. Harmonized historical panels load automatically for regions with published archives."}
+            </p>
+          </aside>
+        )}
 
         {current && (
           <aside ref={panelRef} className="terrain__panel" aria-labelledby="terrain-zone-title">

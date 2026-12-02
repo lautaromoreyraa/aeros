@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DeckGL from "@deck.gl/react";
-import type { MapViewState, PickingInfo } from "@deck.gl/core";
+import { FlyToInterpolator, type MapViewState, type PickingInfo } from "@deck.gl/core";
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
+import type { FlyTarget, MapView } from "../hooks/useGlobalNavigation";
+import { useSettledViewport } from "../hooks/useSettledViewport";
 import { useI18n } from "../i18n/I18nContext";
 import type { Area, LngLat } from "../util/area";
 import type { Rgb } from "../util/colorRamp";
+import { cachedCellCenter, inBounds, viewportGrid } from "../util/viewportH3";
 import { BASEMAP, areaLayers, initialView, rasterLayer } from "./mapLayers";
 
 export interface RiskCell {
@@ -28,6 +31,8 @@ interface Props {
   draft?: LngLat[];
   onAddVertex?: (point: LngLat) => void;
   theme: "light" | "dark";
+  flyTo?: FlyTarget | null;
+  onViewChange?: (view: MapView) => void;
 }
 
 const escapeHtml = (text: string) =>
@@ -39,7 +44,7 @@ const escapeHtml = (text: string) =>
  * would hide the cells behind them.
  */
 export default function RiskMap(props: Props) {
-  const { cells, context, centers, selected = null, area = { kind: "region" }, drawing = false, draft = [], onAddVertex, theme } = props;
+  const { cells, context, centers, selected = null, area = { kind: "region" }, drawing = false, draft = [], onAddVertex, theme, flyTo = null, onViewChange } = props;
   const { t } = useI18n();
   const container = useRef<HTMLDivElement>(null);
   const fit = () => initialView(centers, container.current?.clientWidth ?? 0, container.current?.clientHeight ?? 0, false);
@@ -58,14 +63,74 @@ export default function RiskMap(props: Props) {
     // Runs once, like the calendar map: from then on the visitor owns the camera.
   }, []);
 
+  useEffect(() => {
+    if (!flyTo) return;
+    setViewState((state) => ({
+      ...state,
+      longitude: flyTo.longitude,
+      latitude: flyTo.latitude,
+      zoom: flyTo.zoom,
+      transitionDuration: 950,
+      transitionInterpolator: new FlyToInterpolator({ curve: 1.25 }),
+    }));
+  }, [flyTo]);
+
+  const settled = useSettledViewport(
+    viewState.longitude,
+    viewState.latitude,
+    viewState.zoom,
+    container.current?.clientWidth ?? 1200,
+    container.current?.clientHeight ?? 800,
+  );
+  const targetRes = settled.resolution;
+  const bounds = settled.bounds;
+  const visibleContext = useMemo(() => {
+    const result: string[] = [];
+    for (const cell of context) {
+      const [lng, lat] = cachedCellCenter(cell);
+      if (inBounds(lng, lat, bounds)) result.push(cell);
+      if (result.length >= 450) break;
+    }
+    return result;
+  }, [context, bounds]);
+  const occupied = useMemo(
+    () => new Set([...visibleContext, ...cells.map((c) => c.cell)]),
+    [visibleContext, cells],
+  );
+  const gridCells = useMemo(
+    () => viewportGrid(settled.latitude, settled.longitude, settled.zoom, bounds, occupied, 220),
+    [settled.latitude, settled.longitude, settled.zoom, bounds, occupied],
+  );
+
+  useEffect(() => {
+    onViewChange?.({
+      longitude: settled.longitude,
+      latitude: settled.latitude,
+      zoom: settled.zoom,
+      resolution: targetRes,
+      visibleCount: visibleContext.length + gridCells.length + cells.length,
+    });
+  }, [onViewChange, settled.longitude, settled.latitude, settled.zoom, targetRes, visibleContext.length, gridCells.length, cells.length]);
+
   const layers = useMemo(() => {
     const outline: [number, number, number, number] = theme === "dark" ? [236, 232, 225, 50] : [23, 24, 26, 45];
+    const gridStroke: [number, number, number, number] = theme === "dark" ? [238, 232, 223, 28] : [23, 24, 26, 24];
     return [
-      rasterLayer(`basemap-${theme}`, BASEMAP[theme].base),
-      rasterLayer(`labels-${theme}`, BASEMAP[theme].labels),
+      rasterLayer(`basemap-${theme}`, BASEMAP[theme].base, undefined, 16, theme === "dark" ? BASEMAP.dark.tint : undefined),
+      rasterLayer(`labels-${theme}`, BASEMAP[theme].labels, undefined, 16, theme === "dark" ? BASEMAP.dark.labelTint : undefined),
+      new H3HexagonLayer<string>({
+        id: "global-grid",
+        data: gridCells,
+        getHexagon: (cell) => cell,
+        filled: false,
+        stroked: true,
+        extruded: false,
+        getLineColor: gridStroke,
+        lineWidthMinPixels: 1,
+      }),
       new H3HexagonLayer<string>({
         id: "context",
-        data: context,
+        data: visibleContext,
         getHexagon: (cell) => cell,
         filled: false,
         stroked: true,
@@ -93,7 +158,7 @@ export default function RiskMap(props: Props) {
       }),
       ...areaLayers(area, draft, theme),
     ];
-  }, [cells, context, selected, area, draft, drawing, theme]);
+  }, [cells, visibleContext, gridCells, selected, area, draft, drawing, theme]);
 
   const tooltip = ({ object }: PickingInfo<RiskCell>) =>
     object && {

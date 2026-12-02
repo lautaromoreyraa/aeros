@@ -1,24 +1,4 @@
-/**
- * Colour ramps for the calendar and the map. Viridis is perceptually uniform,
- * readable in greyscale and safe for the common colour-vision deficiencies;
- * the diverging ramp for anomalies runs blue → light grey → orange, which stays
- * distinguishable for deuteranopia and protanopia (unlike red/green).
- */
-
 export type Rgb = [number, number, number];
-
-/** Viridis sampled at nine evenly spaced stops (matplotlib values). */
-export const VIRIDIS: Rgb[] = [
-  [68, 1, 84],
-  [71, 44, 122],
-  [59, 81, 139],
-  [44, 113, 142],
-  [33, 144, 141],
-  [39, 173, 129],
-  [92, 200, 99],
-  [170, 220, 50],
-  [253, 231, 37],
-];
 
 /**
  * Near-black to violet, red, orange and pale yellow: the ramp of the terrain
@@ -35,18 +15,14 @@ export const FIRE: Rgb[] = [
   [252, 255, 164],
 ];
 
-/**
- * Bluish-white to yellow to red: no fire reads as near-white (neutral, calm),
- * low probability reads as yellow (attention without alarm), and confirmed or
- * high-probability fire reads as red (the universal danger signal). Intermediate
- * stops in orange bridge the two warm ends.
- */
-export const BLAZE: Rgb[] = [
-  [220, 230, 245],
-  [253, 220, 40],
-  [248, 160, 20],
-  [238, 90, 20],
-  [220, 30, 30],
+export const EMBER: Rgb[] = [
+  [176, 46, 18],
+  [206, 62, 20],
+  [230, 92, 24],
+  [244, 128, 26],
+  [250, 162, 26],
+  [252, 196, 60],
+  [255, 230, 160],
 ];
 
 /** Blue to orange through a neutral grey (PuOr-like, colour-blind safe). */
@@ -55,9 +31,9 @@ export const DIVERGING: Rgb[] = [
   [103, 169, 207],
   [209, 229, 240],
   [232, 232, 232],
-  [253, 219, 199],
-  [244, 165, 130],
-  [214, 96, 77],
+  [255, 214, 150],
+  [249, 140, 26],
+  [226, 62, 20],
 ];
 
 export function clamp01(value: number): number {

@@ -1,17 +1,20 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useMemo, useState } from "react";
+import { cellToLatLng } from "h3-js";
 import type { CalendarQuery, CalendarRecord, Unit } from "../api/types";
 import { AnnualChart } from "../components/AnnualChart";
 import { AreaControls } from "../components/AreaControls";
 import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components/CalendarHeatmap";
 import { CriticalPeriodNote } from "../components/CriticalPeriodNote";
 import { DateRange } from "../components/DateRange";
+import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
 import { SiMark } from "../components/SiMark";
 import { MonthDetail } from "../components/MonthDetail";
 import { useCalendar } from "../hooks/useCalendar";
 import type { AreaSelection } from "../hooks/useAreaSelection";
 import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
-import type { LoadedRegion } from "../hooks/useRegion";
+import type { LoadedRegion, Locality } from "../hooks/useRegion";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, inRange } from "../util/aggregation";
 import { areaLabel, boundsOf, cellsInArea, type BoundingBox } from "../util/area";
@@ -42,15 +45,27 @@ interface Props {
   unit: Unit;
   onUnitChange: (unit: Unit) => void;
   selection: AreaSelection;
+  onLocality?: (place: Locality | null) => void;
 }
 
-export function ExplorerPage({ region, theme, unit, onUnitChange, selection: chosen }: Props) {
+export function ExplorerPage({ region, theme, unit, onUnitChange, selection: chosen, onLocality }: Props) {
   const { lang, t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
   const { mode, area, draft } = chosen;
   const [range, setRange] = useState({ start: region.firstMonth, end: region.lastMonth });
   const [view, setView] = useState<CalendarView>("harmonized");
   const [picked, setPicked] = useState<CalendarRecord | null>(null);
+  const { activePreset, flyTo, viewInfo, selectPreset, focusOn, onViewChange } = useGlobalNavigation();
+
+  const handlePickCell = useCallback(
+    (cell: string | null) => {
+      if (!cell) return;
+      const [lat, lon] = cellToLatLng(cell);
+      onLocality?.({ lat, lon, zoom: 7 });
+      focusOn(lon, lat, 7);
+    },
+    [onLocality, focusOn],
+  );
 
   const views: { value: CalendarView; label: string }[] = [
     { value: "harmonized", label: lang === "es" ? "Armonizado" : "Harmonized" },
@@ -64,11 +79,11 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
   const query = useMemo<CalendarQuery>(
     () => ({
       unit: region.unit,
-      cells: selection ? [...selection] : null,
+      cells: region.placeCell ? [region.placeCell] : selection ? [...selection] : null,
       start: region.firstMonth,
       end: region.lastMonth,
     }),
-    [region.unit, region.firstMonth, region.lastMonth, selection],
+    [region.unit, region.firstMonth, region.lastMonth, region.placeCell, selection],
   );
   const calendar = useCalendar(query);
   const records = useMemo(() => inRange(calendar.records, range.start, range.end), [calendar.records, range]);
@@ -117,8 +132,18 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
             onAddVertex={chosen.addVertex}
             theme={theme}
             reducedMotion={reducedMotion}
+            onLocality={onLocality}
+            onPick={handlePickCell}
+            flyTo={flyTo}
+            onViewChange={onViewChange}
           />
         </Suspense>
+        <GlobalNavigator
+          activeId={activePreset}
+          onSelect={selectPreset}
+          resolution={viewInfo?.resolution}
+          visibleCount={viewInfo?.visibleCount}
+        />
         <SiMark place="map" />
         <div className="map__legend">
           <span>
@@ -161,7 +186,8 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           ) : (
             <>
               <p className="summary__total">
-                {t.explorer.harmonizedInRange(formatCount(total.harmonized), units)}
+                <strong className="metric">{formatCount(total.harmonized)}</strong>
+                <span>{t.explorer.harmonizedInRange(units)}</span>
               </p>
               <p className="summary__note">
                 {t.explorer.rawComparisonNote(formatCount(total.raw), reference)}
