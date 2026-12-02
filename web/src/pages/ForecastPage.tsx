@@ -8,6 +8,7 @@ import type { AreaSelection } from "../hooks/useAreaSelection";
 import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import type { Loadable } from "../hooks/useOutlook";
 import type { LoadedRegion } from "../hooks/useRegion";
+import { useHeightVariable } from "../hooks/useHeightVariable";
 import { useI18n } from "../i18n/I18nContext";
 import { areaLabel, boundsOf, cellsInArea } from "../util/area";
 import { DIVERGING, toCss } from "../util/colorRamp";
@@ -30,6 +31,7 @@ interface Props {
 
 export function ForecastPage({ state, onRetry, region, theme, selection: chosen }: Props) {
   const { lang, t } = useI18n();
+  const lead = useHeightVariable<HTMLDivElement>("--lead-height");
   const forecast = state.status === "ready" ? state.data : null;
   const [horizon, setHorizon] = useState(1);
   const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
@@ -40,8 +42,9 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
     () => (forecast && model ? areaForecast(forecast, selection, model) : []),
     [forecast, model, selection],
   );
-  const context = useMemo(() => region.centers.map((cell) => cell.cell), [region.centers]);
+  const context = useMemo(() => region.overview.centers.map((cell) => cell.cell), [region.overview]);
   const centers = useMemo(() => region.centers.map((cell) => cell.center), [region.centers]);
+  const frame = useMemo(() => region.overview.centers.map((cell) => cell.center), [region.overview]);
   const regionBounds = useMemo(() => boundsOf(centers), [centers]);
   const units = forecast ? unitLabel(forecast.unit, "many", lang) : (lang === "es" ? "focos" : "hotspots");
 
@@ -96,7 +99,7 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
 
   return (
     <div className="outlook">
-      <div className="outlook__lead">
+      <div className="outlook__lead" ref={lead}>
         <div className="notice" role="note">
           <p>
             <strong>{t.forecast.noticeStrong}</strong>
@@ -110,7 +113,7 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
           <RiskMap
             cells={mapCells}
             context={context}
-            centers={centers}
+            centers={frame}
             selected={selection}
             area={area}
             drawing={mode === "draw"}

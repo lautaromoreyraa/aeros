@@ -1,4 +1,5 @@
-import { cellToBoundary, cellToLatLng, cellToParent, getResolution, gridDisk, latLngToCell } from "h3-js";
+import { WebMercatorViewport } from "@deck.gl/core";
+import { cellToBoundary, cellToLatLng, cellToParent, getResolution, polygonToCells } from "h3-js";
 import type { CellTotal } from "./aggregation";
 import type { BoundingBox, LngLat } from "./area";
 import { isLand } from "./landMask";
@@ -10,17 +11,71 @@ export function cachedCellCenter(cell: string): LngLat {
   if (!center) {
     const [lat, lng] = cellToLatLng(cell);
     center = [lng, lat];
-    if (centerCache.size > 15000) centerCache.clear();
+    if (centerCache.size > 50000) centerCache.clear();
     centerCache.set(cell, center);
   }
   return center;
 }
 
 export function resolutionForZoom(zoom: number): number {
-  if (zoom < 2.8) return 1;
-  if (zoom < 4.5) return 2;
-  if (zoom < 6.5) return 3;
+  if (zoom < 2.65) return 1;
+  if (zoom < 4) return 2;
+  if (zoom < 5.4) return 3;
   return 4;
+}
+
+export const GRID_PAD = 0.15;
+export const TILE_SIZE = 512;
+export const GRID_CELLS = 16000;
+export const MAX_MAP_ZOOM = 8;
+
+export function viewBounds(
+  longitude: number,
+  latitude: number,
+  zoom: number,
+  width: number,
+  height: number,
+  pitch: number,
+  padFactor: number,
+): BoundingBox {
+  const viewport = new WebMercatorViewport({
+    width: Math.max(width, 320),
+    height: Math.max(height, 240),
+    longitude,
+    latitude,
+    zoom,
+    pitch,
+  });
+  const [west, south, east, north] = viewport.getBounds() as [number, number, number, number];
+  const padLng = (east - west) * padFactor;
+  const padLat = (north - south) * padFactor;
+  return {
+    west: Math.max(-180, west - padLng),
+    east: Math.min(180, east + padLng),
+    south: Math.max(-85, south - padLat),
+    north: Math.min(85, north + padLat),
+  };
+}
+
+export function rollupCells(cells: ReadonlySet<string> | null, resolution: number): ReadonlySet<string> | null {
+  if (!cells) return null;
+  const rolled = new Set<string>();
+  for (const cell of cells) rolled.add(getResolution(cell) > resolution ? cellToParent(cell, resolution) : cell);
+  return rolled;
+}
+
+export function rollupStrongest<T extends { cell: string }>(
+  items: readonly T[],
+  resolution: number,
+  strength: (item: T) => number,
+): T[] {
+  const strongest = new Map<string, T>();
+  for (const item of items) {
+    const parent = getResolution(item.cell) > resolution ? cellToParent(item.cell, resolution) : item.cell;
+    const held = strongest.get(parent);
+    if (!held || strength(item) > strength(held)) strongest.set(parent, { ...item, cell: parent });
+  }
+  return [...strongest.values()];
 }
 
 export function paddedBounds(
@@ -33,7 +88,7 @@ export function paddedBounds(
 ): BoundingBox {
   const safeWidth = Math.max(width, 320);
   const safeHeight = Math.max(height, 240);
-  const scale = 256 * Math.pow(2, Math.max(0, zoom));
+  const scale = TILE_SIZE * Math.pow(2, Math.max(0, zoom));
   const lngSpan = (safeWidth / scale) * 360 * (1 + padFactor * 2);
   const cosLat = Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
   const latSpan = ((safeHeight / scale) * 360 * cosLat) * (1 + padFactor * 2);
@@ -57,7 +112,7 @@ export const SETTLED_PAD = 0.4;
 
 export function settleView(longitude: number, latitude: number, zoom: number, width: number): SettledView {
   const settledZoom = Math.floor(Math.max(0, zoom) / ZOOM_STEP) * ZOOM_STEP;
-  const span = (Math.max(width, 320) / (256 * Math.pow(2, settledZoom))) * 360;
+  const span = (Math.max(width, 320) / (TILE_SIZE * Math.pow(2, settledZoom))) * 360;
   const step = span / STEPS_PER_VIEW;
   const snap = (value: number) => Math.round(value / step) * step;
   return {
@@ -101,13 +156,6 @@ export function cullTotals(totals: readonly CellTotal[], bounds: BoundingBox, ma
   return visible.sort((a, b) => b.harmonized - a.harmonized).slice(0, maxCells);
 }
 
-const RING_FOR_RES: Record<number, number> = {
-  1: 6,
-  2: 8,
-  3: 10,
-  4: 12,
-};
-
 function crossesAntimeridian(cell: string): boolean {
   const vertices = cellToBoundary(cell);
   let minLng = 180;
@@ -126,21 +174,35 @@ export function viewportGrid(
   bounds: BoundingBox,
   occupied: ReadonlySet<string>,
   maxCells = 280,
+  maxResolution = 15,
 ): string[] {
-  const res = resolutionForZoom(zoom);
-  const clampedLat = Math.max(-84, Math.min(84, lat));
-  const centerCell = latLngToCell(clampedLat, lon, res);
-  const ring = RING_FOR_RES[res] ?? 6;
-  const candidates = gridDisk(centerCell, ring);
-  const result: string[] = [];
+  const res = Math.min(resolutionForZoom(zoom), maxResolution);
+  const south = Math.max(-84, bounds.south);
+  const north = Math.min(84, bounds.north);
+  if (south >= north || bounds.east <= bounds.west) return [];
+  const span = bounds.east - bounds.west;
+  const strips = Math.max(1, Math.ceil(span / 90));
+  const candidates = new Set<string>();
+  for (let index = 0; index < strips; index += 1) {
+    const west = bounds.west + (span * index) / strips;
+    const east = bounds.west + (span * (index + 1)) / strips;
+    const strip = [
+      [south, west],
+      [south, east],
+      [north, east],
+      [north, west],
+    ];
+    for (const cell of polygonToCells(strip, res)) candidates.add(cell);
+  }
+  const centerLat = Math.max(-84, Math.min(84, lat));
+  const result: { cell: string; distance: number }[] = [];
   for (const cell of candidates) {
     if (occupied.has(cell)) continue;
     const [lng, cellLat] = cachedCellCenter(cell);
-    if (!inBounds(lng, cellLat, bounds)) continue;
     if (!isLand(cellLat, lng)) continue;
     if (Math.abs(lng) > 170 && crossesAntimeridian(cell)) continue;
-    result.push(cell);
-    if (result.length >= maxCells) break;
+    result.push({ cell, distance: (lng - lon) ** 2 + (cellLat - centerLat) ** 2 });
   }
-  return result;
+  if (result.length > maxCells) result.sort((a, b) => a.distance - b.distance);
+  return result.slice(0, maxCells).map((entry) => entry.cell);
 }

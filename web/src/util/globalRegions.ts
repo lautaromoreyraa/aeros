@@ -6,11 +6,12 @@ export interface GlobalPreset {
   latitude: number;
   zoom: number;
   harmonized?: boolean;
+  fitsRegion?: boolean;
 }
 
 export const GLOBAL_PRESETS: readonly GlobalPreset[] = [
   { id: "world", labelEn: "World", labelEs: "Mundo", longitude: -18, latitude: 10, zoom: 1.6 },
-  { id: "gran-chaco", labelEn: "Gran Chaco", labelEs: "Gran Chaco", longitude: -60.5, latitude: -24.5, zoom: 5.2, harmonized: true },
+  { id: "gran-chaco", labelEn: "Gran Chaco", labelEs: "Gran Chaco", longitude: -60.5, latitude: -24.5, zoom: 5.2, harmonized: true, fitsRegion: true },
   { id: "amazon", labelEn: "Amazon", labelEs: "Amazonas", longitude: -60, latitude: -6, zoom: 4.5 },
   { id: "california", labelEn: "Western US", labelEs: "Oeste EE. UU.", longitude: -120, latitude: 37, zoom: 5.2 },
   { id: "mediterranean", labelEn: "Mediterranean", labelEs: "Mediterráneo", longitude: 14, latitude: 40, zoom: 4.5 },

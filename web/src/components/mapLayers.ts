@@ -1,17 +1,11 @@
 import { WebMercatorViewport, type MapViewState } from "@deck.gl/core";
 import { TileLayer } from "@deck.gl/geo-layers";
 import { BitmapLayer, PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { cellToBoundary, latLngToCell } from "h3-js";
 import { boundsOf, boxToRing, type Area, type LngLat } from "../util/area";
+import { resolutionForZoom } from "../util/viewportH3";
 
-/* Pieces every deck.gl map of the app shares: the basemap, the first framing
-   of the region and the outline of the chosen area. */
 
-/**
- * Esri basemaps need no API key; their attribution is shown in the corner as
- * the terms ask. The grey canvases stay quiet under the data. The physical one
- * shows relief, rivers and vegetation with borders and place names over it, so
- * a reader can tell the Pilcomayo from a province line.
- */
 const ESRI = "https://services.arcgisonline.com/arcgis/rest/services";
 const tiles = (service: string) => `${ESRI}/${service}/MapServer/tile/{z}/{y}/{x}`;
 const STREET_CREDIT = "Esri, HERE, Garmin, © OpenStreetMap contributors";
@@ -26,33 +20,24 @@ export const BASEMAP = {
     base: tiles("Canvas/World_Dark_Gray_Base"),
     labels: tiles("Canvas/World_Dark_Gray_Reference"),
     maxZoom: 16,
-    tint: [96, 96, 96] as [number, number, number],
-    labelTint: [200, 196, 190] as [number, number, number],
+    tint: [178, 178, 178] as [number, number, number],
+    labelTint: [226, 222, 214] as [number, number, number],
     attribution: `Basemap: ${STREET_CREDIT}`,
   },
   physical: {
-    // Blue sea, land coloured by vegetation and relief; the names and borders
-    // come as their own layer so they can be drawn over the columns close up.
     base: tiles("World_Physical_Map"),
     labels: tiles("Reference/World_Boundaries_and_Places"),
-    // The relief stops at 8; past it the last tiles are stretched, which a
-    // shaded relief tolerates while the names above stay sharp.
     maxZoom: 8,
-    tint: [92, 94, 100] as [number, number, number],
-    labelTint: [205, 200, 192] as [number, number, number],
+    tint: [132, 134, 140] as [number, number, number],
+    labelTint: [226, 222, 214] as [number, number, number],
     attribution: `Basemap: US National Park Service, Esri; borders and places: ${STREET_CREDIT}`,
   },
 };
 export type Basemap = keyof typeof BASEMAP;
 
-/**
- * Esri World Imagery: real satellite and aerial imagery, also keyless. Google's
- * photorealistic tiles would need an API key and a billing account.
- */
 export const SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 export const SATELLITE_ATTRIBUTION = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community";
 
-/** `parameters` lets a layer draw over the 3D columns, as place names do close up. */
 export function rasterLayer(id: string, url: string, parameters?: typeof ON_TOP, maxZoom = 16, tint?: [number, number, number]) {
   return new TileLayer<ImageBitmap>({
     id,
@@ -74,24 +59,108 @@ export function rasterLayer(id: string, url: string, parameters?: typeof ON_TOP,
   });
 }
 
-/** The outline and the corners being drawn stay visible over the 3D columns. */
 export const ON_TOP = { depthCompare: "always" } as const;
 
-export function initialView(centers: LngLat[], width: number, height: number, tilt = true): MapViewState {
-  const bounds = boundsOf(centers.length ? centers : [[-61, -24]]);
-  const viewport = new WebMercatorViewport({ width: Math.max(width, 320), height: Math.max(height, 240) });
-  const { longitude, latitude, zoom } = viewport.fitBounds(
+export const TILT_PITCH = 35;
+export const FRAME_MAX_ZOOM = 6;
+export const FRAME_MARGIN = 0.08;
+
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+export function framePadding(width: number, height: number): number {
+  return Math.round(Math.min(Math.max(width, 320), Math.max(height, 240)) * FRAME_MARGIN);
+}
+
+const TOP_OVERLAYS = ".map__controls, .global-nav__presets";
+const BOTTOM_OVERLAYS = ".map__attribution, .map__legend";
+
+export function overlayInsets(container: HTMLElement | null): Insets {
+  const host = container?.parentElement;
+  if (!container || !host) return NO_INSETS;
+  const box = container.getBoundingClientRect();
+  let top = 0;
+  let bottom = 0;
+  for (const element of host.querySelectorAll<HTMLElement>(TOP_OVERLAYS)) {
+    const rect = element.getBoundingClientRect();
+    if (rect.height > 0 && rect.top - box.top < box.height / 2) top = Math.max(top, rect.bottom - box.top);
+  }
+  for (const element of host.querySelectorAll<HTMLElement>(BOTTOM_OVERLAYS)) {
+    const rect = element.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom - box.top > box.height / 2) bottom = Math.max(bottom, box.bottom - rect.top);
+  }
+  return { top: Math.round(top), right: 0, bottom: Math.round(bottom), left: 0 };
+}
+
+function frameOutline(centers: LngLat[], zoom: number): LngLat[] {
+  const resolution = resolutionForZoom(Math.floor(Math.max(0, zoom) * 2) / 2);
+  const cells = new Set(centers.map(([lng, lat]) => latLngToCell(lat, lng, resolution)));
+  return [...cells].flatMap((cell) => cellToBoundary(cell).map(([lat, lng]): LngLat => [lng, lat]));
+}
+
+export function initialView(
+  centers: LngLat[],
+  width: number,
+  height: number,
+  tilt = true,
+  insets: Insets = NO_INSETS,
+): MapViewState {
+  const points = centers.length ? centers : ([[-61, -24]] as LngLat[]);
+  const bounds = boundsOf(points);
+  const safeWidth = Math.max(width, 320);
+  const safeHeight = Math.max(height, 240);
+  const pitch = tilt ? TILT_PITCH : 0;
+  const freeWidth = Math.max(160, safeWidth - insets.left - insets.right);
+  const freeHeight = Math.max(120, safeHeight - insets.top - insets.bottom);
+  const margin = framePadding(freeWidth, freeHeight);
+  const free = {
+    left: insets.left + margin,
+    top: insets.top + margin,
+    right: safeWidth - insets.right - margin,
+    bottom: safeHeight - insets.bottom - margin,
+  };
+  const flat = new WebMercatorViewport({ width: safeWidth, height: safeHeight });
+  let { longitude, latitude, zoom } = flat.fitBounds(
     [
       [bounds.west, bounds.south],
       [bounds.east, bounds.north],
     ],
-    { padding: Math.min(60, Math.max(width, 320) / 8) },
+    { padding: { top: free.top, bottom: safeHeight - free.bottom, left: free.left, right: safeWidth - free.right } },
   );
-  return { longitude, latitude, zoom: Math.min(zoom, 9), pitch: tilt ? 45 : 0, bearing: tilt ? -12 : 0 };
+  zoom = Math.min(zoom, FRAME_MAX_ZOOM);
+  for (let pass = 0; pass < 4; pass += 1) {
+    const outline = frameOutline(points, zoom);
+    const project = (view: WebMercatorViewport) => {
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const point of outline) {
+        const [x, y] = view.project(point);
+        xs.push(x ?? 0);
+        ys.push(y ?? 0);
+      }
+      return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    };
+    const tilted = new WebMercatorViewport({ width: safeWidth, height: safeHeight, longitude, latitude, zoom, pitch });
+    const box = project(tilted);
+    const scale = Math.max((box.x1 - box.x0) / (free.right - free.left), (box.y1 - box.y0) / (free.bottom - free.top));
+    if (scale > 0 && Number.isFinite(scale)) zoom = Math.min(FRAME_MAX_ZOOM, zoom - Math.log2(scale));
+    const rescaled = new WebMercatorViewport({ width: safeWidth, height: safeHeight, longitude, latitude, zoom, pitch });
+    const moved = project(rescaled);
+    const dx = (free.left + free.right) / 2 - (moved.x0 + moved.x1) / 2;
+    const dy = (free.top + free.bottom) / 2 - (moved.y0 + moved.y1) / 2;
+    const [nextLng, nextLat] = rescaled.unproject([safeWidth / 2 - dx, safeHeight / 2 - dy]);
+    longitude = nextLng ?? longitude;
+    latitude = nextLat ?? latitude;
+  }
+  return { longitude, latitude, zoom, pitch, bearing: 0 };
 }
 
-
-/** The chosen area's outline and the corners of an area being drawn. */
 export function areaLayers(area: Area, draft: LngLat[], theme: "light" | "dark") {
   const areaRing = area.kind === "polygon" ? area.ring : area.kind === "box" ? boxToRing(area.box) : null;
   return [

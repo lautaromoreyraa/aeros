@@ -85,7 +85,6 @@
   color: var(--color-text-muted);
 }
 
-/* ---------- Explorer layout ---------- */
 
 .explorer {
   display: grid;
@@ -98,8 +97,11 @@
 
 .explorer__map {
   grid-area: map;
-  position: relative;
-  min-height: clamp(420px, 62vh, 720px);
+  position: sticky;
+  top: calc(var(--header-height) + var(--space-4));
+  align-self: start;
+  height: calc(100dvh - var(--header-height) - var(--space-4) * 2);
+  min-height: 420px;
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid var(--hairline);
@@ -152,26 +154,33 @@
   left: var(--space-3);
   z-index: 4;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
-  max-width: calc(100% - 230px);
+  max-width: calc(100% - 260px);
   pointer-events: none;
 }
 
 .global-nav__presets {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   pointer-events: auto;
+}
+
+.global-nav__presets::-webkit-scrollbar {
+  display: none;
 }
 
 .global-nav__pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
+  min-height: 32px;
   padding: 0 10px;
   border: 1px solid rgb(255 255 255 / 0.14);
   flex: none;
@@ -201,13 +210,29 @@
   background: var(--color-accent);
 }
 
+@media (max-width: 640px) {
+  .global-nav {
+    right: var(--space-3);
+    max-width: none;
+    top: calc(var(--space-3) * 2 + 32px);
+  }
+
+  .global-nav__meta {
+    display: none;
+  }
+
+  .map__attribution {
+    max-width: 58%;
+  }
+}
+
 .global-nav__meta {
   flex: none;
   padding: 4px 10px;
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: var(--radius-sm);
   background: var(--overlay);
-  color: var(--color-flare);
+  color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -313,7 +338,6 @@ fieldset.segmented {
   font-size: var(--text-sm);
 }
 
-/* ---------- Month detail ---------- */
 
 .month-detail {
   display: grid;
@@ -375,7 +399,6 @@ fieldset.segmented {
   font-variant-numeric: tabular-nums;
 }
 
-/* Tone is also written in the number's sign, never colour alone. */
 .tone--above {
   color: var(--color-accent);
   font-weight: 700;
@@ -386,7 +409,6 @@ fieldset.segmented {
   font-weight: 700;
 }
 
-/* ---------- Map ---------- */
 
 .map {
   position: absolute;
@@ -408,7 +430,7 @@ fieldset.segmented {
 }
 
 .map__button {
-  min-height: 36px;
+  min-height: 32px;
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-sm);
@@ -434,7 +456,9 @@ fieldset.segmented {
   position: absolute;
   right: 0;
   bottom: 0;
+  max-width: 70%;
   padding: 2px var(--space-2);
+  text-align: right;
   background: var(--overlay);
   font-size: 11px;
   color: var(--color-text-muted);
@@ -455,7 +479,6 @@ fieldset.segmented {
   box-shadow: var(--shadow-panel);
 }
 
-/* ---------- Calendar ---------- */
 
 .calendar-head {
   display: flex;
@@ -551,8 +574,6 @@ fieldset.segmented {
   border-radius: 3px;
 }
 
-/* Coverage is drawn as texture so it never depends on colour: observed months
-   are solid, bridged months hatched, modeled months dotted. */
 .calendar__swatch[data-coverage="modeled"] {
   background-image: radial-gradient(circle, color-mix(in srgb, currentColor 55%, transparent) 1px, transparent 1.5px) !important;
   background-size: 6px 6px !important;
@@ -623,7 +644,6 @@ fieldset.segmented {
     var(--color-surface-2);
 }
 
-/* ---------- Critical period ---------- */
 
 .critical-note {
   display: flex;
@@ -669,7 +689,6 @@ fieldset.segmented {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Annual chart ---------- */
 
 .annual {
   margin: 0;
@@ -762,7 +781,6 @@ fieldset.segmented {
   border-radius: 50%;
 }
 
-/* ---------- Responsive ---------- */
 
 @media (max-width: 1400px) and (min-width: 1081px) {
   .explorer {
@@ -776,7 +794,9 @@ fieldset.segmented {
   }
 
   .explorer__map {
-    min-height: clamp(320px, 44vh, 440px);
+    top: calc(var(--header-height) + var(--space-3));
+    height: calc(100dvh - var(--header-height) - var(--space-3) * 2);
+    min-height: 360px;
   }
 
   .panel {
@@ -799,13 +819,14 @@ fieldset.segmented {
   }
 
   .explorer__map {
+    position: relative;
+    top: auto;
     min-height: 0;
     height: 58vh;
   }
 
   .explorer__side {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* A spare last row absorbs the summary's extra height, so Area and Dates stay together. */
     grid-template-rows: auto auto 1fr;
   }
 
@@ -884,7 +905,6 @@ fieldset.segmented {
   }
 }
 
-/* Links a focused cell to the floating panel that describes it. */
 .map__leader {
   position: absolute;
   inset: 0;
@@ -905,7 +925,6 @@ fieldset.segmented {
   stroke-width: 1;
 }
 
-/* Wind streaks sit between the columns and the controls, and let clicks through. */
 .map__wind {
   position: absolute;
   inset: 0;

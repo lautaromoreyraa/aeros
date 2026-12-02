@@ -6,19 +6,13 @@ import { PAST_FIRES, burntUpTo, shownAt, type PastFire } from "../util/pastFires
 
 const PastFireMap = lazy(() => import("../components/PastFireMap"));
 
-/** How long each step stays on screen while the replay plays. */
 const STEP_MS = { pass: 650, day: 280 } as const;
 
-/**
- * Replays the satellite record of two fires where the alarm came late, pass
- * by pass: what the satellites saw, next to what happened on the ground.
- */
 export function PastFiresPage() {
   const { lang, t } = useI18n();
   const [id, setId] = useState<string>(PAST_FIRES[0].id);
   const state = usePastFire(id);
   const fire = state.status === "ready" ? state.data : null;
-  /** Steps on screen, 0 to all of them. */
   const [shown, setShown] = useState(0);
   const [playing, setPlaying] = useState(false);
 
@@ -30,7 +24,6 @@ export function PastFiresPage() {
         : { month: "short", day: "numeric", year: "numeric", timeZone: f.time_zone },
     ).format(Date.parse(iso));
 
-  // A newly loaded fire opens whole; Play replays it from the start.
   useEffect(() => {
     setPlaying(false);
     setShown(fire ? fire.steps.length : 0);
@@ -66,7 +59,7 @@ export function PastFiresPage() {
   return (
     <div className="past">
       <div className="past__head">
-        <fieldset className="segmented" aria-label="Fire">
+        <fieldset className="segmented segmented--wrap" aria-label="Fire">
           {PAST_FIRES.map((option) => (
             <label key={option.id}>
               <input type="radio" name="past-fire" checked={id === option.id} onChange={() => setId(option.id)} />

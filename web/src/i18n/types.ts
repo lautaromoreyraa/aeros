@@ -112,6 +112,7 @@ export interface Translations {
     drawBox: string;
     coordinates: string;
     clearArea: string;
+    markedCell: string;
     hotspots: string;
     cellDays: string;
     anomaly: string;

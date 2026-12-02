@@ -1,12 +1,7 @@
-/* Terrain view: one dark screen, as in web/design/terrain-and-sector-dashboards.html.
-   The design's palette is applied by redefining the shared colour tokens inside
-   `.terrain`, so every existing component (calendar, charts, segmented control)
-   follows it without being touched. Nothing here leaks outside the view. */
 
 .terrain {
   --shadow-panel: none;
 
-  /* Verdict chips, from the design. */
   --chip-above-bg: #4a2a10;
   --chip-above-fg: #f5a35c;
   --chip-below-bg: #16263d;
@@ -32,7 +27,6 @@
   overflow: hidden;
 }
 
-/* Unit, zone and legend float top-left; the map's own buttons keep top-right. */
 .terrain__toolbar {
   position: absolute;
   top: var(--space-3);
@@ -59,7 +53,6 @@
   font-size: var(--text-xs);
 }
 
-/* On a light physical map the legend needs its own ground to stay legible. */
 .terrain__legend {
   max-width: 46ch;
   padding: var(--space-1) var(--space-3);
@@ -70,12 +63,10 @@
   pointer-events: none;
 }
 
-/* The map stays draggable through the legend, except for its credit link. */
 .terrain__legend a {
   pointer-events: auto;
 }
 
-/* The colour scale: what a column's colour means, at a glance. */
 .terrain__scale {
   display: flex;
   align-items: center;
@@ -88,8 +79,6 @@
   border-radius: 999px;
 }
 
-/* The dashboard of one zone, floating over the map so the terrain stays in
-   view around it. */
 .terrain__panel {
   position: absolute;
   top: calc(var(--space-3) + 44px);
@@ -218,7 +207,6 @@
   color: var(--color-text-muted);
 }
 
-/* The header tabs shrink and stretch on phones; these must not follow them. */
 .terrain .tabs--panel {
   order: 0;
   width: auto;
@@ -236,7 +224,6 @@
   color: var(--color-text);
 }
 
-/* ---------- Sectors ---------- */
 
 .sector-list {
   display: grid;
@@ -306,7 +293,6 @@
   color: var(--chip-below-fg);
 }
 
-/* ---------- Overview ---------- */
 
 .overview {
   display: grid;
@@ -350,7 +336,6 @@
   color: var(--color-text-muted);
 }
 
-/* ---------- Timeline ---------- */
 
 .timeline {
   grid-area: timeline;
@@ -397,9 +382,12 @@
   }
 }
 
-/* ---------- Narrow screens: the dashboard rises as a sheet from the bottom ---------- */
 
 @media (max-width: 720px) {
+  .terrain__explain {
+    display: none;
+  }
+
   .terrain__toolbar {
     max-width: calc(100% - 2 * var(--space-3));
     top: calc(var(--space-3) + 44px);

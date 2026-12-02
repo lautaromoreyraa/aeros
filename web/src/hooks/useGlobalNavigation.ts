@@ -6,6 +6,7 @@ export interface FlyTarget {
   latitude: number;
   zoom: number;
   key: number;
+  fitsRegion?: boolean;
 }
 
 export interface ViewInfo {
@@ -37,6 +38,16 @@ export function useGlobalNavigation(initialPreset: string | null = "gran-chaco")
   const selectPreset = useCallback(
     (preset: GlobalPreset) => {
       setActivePreset(preset.id);
+      if (preset.fitsRegion) {
+        setFlyTo((previous) => ({
+          longitude: preset.longitude,
+          latitude: preset.latitude,
+          zoom: preset.zoom,
+          key: (previous?.key ?? 0) + 1,
+          fitsRegion: true,
+        }));
+        return;
+      }
       focusOn(preset.longitude, preset.latitude, preset.zoom);
     },
     [focusOn],

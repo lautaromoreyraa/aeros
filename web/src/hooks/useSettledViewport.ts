@@ -1,11 +1,22 @@
 import { useMemo } from "react";
-import { SETTLED_PAD, paddedBounds, resolutionForZoom, settleView } from "../util/viewportH3";
+import { GRID_PAD, SETTLED_PAD, resolutionForZoom, settleView, viewBounds } from "../util/viewportH3";
 
-export function useSettledViewport(longitude: number, latitude: number, zoom: number, width: number, height: number) {
+export function useSettledViewport(
+  longitude: number,
+  latitude: number,
+  zoom: number,
+  width: number,
+  height: number,
+  pitch = 0,
+) {
   const settled = settleView(longitude, latitude, zoom, width);
   const bounds = useMemo(
-    () => paddedBounds(settled.longitude, settled.latitude, settled.zoom, width, height, SETTLED_PAD),
-    [settled.longitude, settled.latitude, settled.zoom, width, height],
+    () => viewBounds(settled.longitude, settled.latitude, settled.zoom, width, height, pitch, SETTLED_PAD),
+    [settled.longitude, settled.latitude, settled.zoom, width, height, pitch],
+  );
+  const gridBounds = useMemo(
+    () => viewBounds(settled.longitude, settled.latitude, settled.zoom, width, height, pitch, GRID_PAD),
+    [settled.longitude, settled.latitude, settled.zoom, width, height, pitch],
   );
   return {
     longitude: settled.longitude,
@@ -13,5 +24,6 @@ export function useSettledViewport(longitude: number, latitude: number, zoom: nu
     zoom: settled.zoom,
     resolution: resolutionForZoom(settled.zoom),
     bounds,
+    gridBounds,
   };
 }

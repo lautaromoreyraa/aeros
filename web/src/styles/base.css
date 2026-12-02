@@ -42,14 +42,12 @@ button {
   outline-offset: 2px;
 }
 
-/* Links that credit a data source: part of the text, never a call to action. */
 .credit-link {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-/* The data credits under the dashboard and the landing, one source a line. */
 .credits {
   display: grid;
   gap: var(--space-1);
@@ -108,7 +106,6 @@ button {
   background: transparent;
 }
 
-/* Language switch button */
 .shell__lang-switch,
 .landing__lang-switch {
   display: inline-flex;
@@ -152,7 +149,6 @@ button {
   font-weight: 400;
 }
 
-/* Segmented control built from radio inputs, so arrow keys work natively. */
 .segmented {
   display: inline-flex;
   padding: 3px;
