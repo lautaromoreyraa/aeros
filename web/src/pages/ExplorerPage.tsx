@@ -14,13 +14,13 @@ import { useCalendar } from "../hooks/useCalendar";
 import type { AreaSelection } from "../hooks/useAreaSelection";
 import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
 import type { LoadedRegion, Locality } from "../hooks/useRegion";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, inRange } from "../util/aggregation";
 import { areaLabel, boundsOf, cellsInArea, type BoundingBox } from "../util/area";
 import { criticalPeriod } from "../util/criticalPeriod";
 import { calendarToCsv, csvFileName } from "../util/csv";
 import { SATELLITE_NAMES, formatCount, unitLabel } from "../util/format";
-import type { GlobalPreset } from "../util/globalRegions";
 import { formatMonth } from "../util/months";
 
 const HexMap = lazy(() => import("../components/HexMap"));
@@ -55,28 +55,16 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
   const [range, setRange] = useState({ start: region.firstMonth, end: region.lastMonth });
   const [view, setView] = useState<CalendarView>("harmonized");
   const [picked, setPicked] = useState<CalendarRecord | null>(null);
-  const [activePreset, setActivePreset] = useState<string | null>("gran-chaco");
-  const [flyTo, setFlyTo] = useState<{ longitude: number; latitude: number; zoom: number; key: number } | null>(null);
-  const [viewInfo, setViewInfo] = useState<{ resolution: number; visibleCount: number } | null>(null);
-
-  const handlePreset = useCallback((preset: GlobalPreset) => {
-    setActivePreset(preset.id);
-    setFlyTo((prev) => ({
-      longitude: preset.longitude,
-      latitude: preset.latitude,
-      zoom: preset.zoom,
-      key: (prev?.key ?? 0) + 1,
-    }));
-  }, []);
+  const { activePreset, flyTo, viewInfo, selectPreset, focusOn, onViewChange } = useGlobalNavigation();
 
   const handlePickCell = useCallback(
     (cell: string | null) => {
       if (!cell) return;
       const [lat, lon] = cellToLatLng(cell);
       onLocality?.({ lat, lon, zoom: 7 });
-      setFlyTo((prev) => ({ longitude: lon, latitude: lat, zoom: 7, key: (prev?.key ?? 0) + 1 }));
+      focusOn(lon, lat, 7);
     },
-    [onLocality],
+    [onLocality, focusOn],
   );
 
   const views: { value: CalendarView; label: string }[] = [
@@ -147,12 +135,12 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
             onLocality={onLocality}
             onPick={handlePickCell}
             flyTo={flyTo}
-            onViewChange={setViewInfo}
+            onViewChange={onViewChange}
           />
         </Suspense>
         <GlobalNavigator
           activeId={activePreset}
-          onSelect={handlePreset}
+          onSelect={selectPreset}
           resolution={viewInfo?.resolution}
           visibleCount={viewInfo?.visibleCount}
         />

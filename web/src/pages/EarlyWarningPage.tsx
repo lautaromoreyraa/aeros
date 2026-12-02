@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useMemo, useState } from "react";
+import { Suspense, lazy, useMemo } from "react";
 import type { EarlyWarning } from "../api/types";
 import { AlertBanner } from "../components/AlertBanner";
 import { FireReport } from "../components/FireReport";
@@ -9,13 +9,13 @@ import type { RiskCell } from "../components/RiskMap";
 import { useFireWeather } from "../hooks/useFireWeather";
 import type { Loadable } from "../hooks/useOutlook";
 import type { LoadedRegion } from "../hooks/useRegion";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { ratioColor } from "../util/forecast";
 import { alertDecision, calmMessage, daysBetween, formatDay, formatPValue, windowCoverage } from "../util/earlyWarning";
 import { daysAhead, nodesNear, summarizeDays } from "../util/fireWeather";
 import { formatCount, formatPlace, formatRatio } from "../util/format";
 import { cellCenters } from "../util/geo";
-import type { GlobalPreset } from "../util/globalRegions";
 
 const RiskMap = lazy(() => import("../components/RiskMap"));
 
@@ -34,19 +34,7 @@ interface Props {
 
 export function EarlyWarningPage({ state, onRetry, region, theme }: Props) {
   const { lang, t } = useI18n();
-  const [activePreset, setActivePreset] = useState<string | null>("gran-chaco");
-  const [flyTo, setFlyTo] = useState<{ longitude: number; latitude: number; zoom: number; key: number } | null>(null);
-  const [viewInfo, setViewInfo] = useState<{ resolution: number; visibleCount: number } | null>(null);
-
-  const handlePreset = useCallback((preset: GlobalPreset) => {
-    setActivePreset(preset.id);
-    setFlyTo((prev) => ({
-      longitude: preset.longitude,
-      latitude: preset.latitude,
-      zoom: preset.zoom,
-      key: (prev?.key ?? 0) + 1,
-    }));
-  }, []);
+  const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
   const report = state.status === "ready" ? state.data : null;
   const decision = useMemo(() => alertDecision(report), [report]);
   const context = useMemo(() => region.centers.map((cell) => cell.cell), [region.centers]);
@@ -125,11 +113,11 @@ export function EarlyWarningPage({ state, onRetry, region, theme }: Props) {
 
       <section className="outlook__map" aria-label={t.earlyWarning.mapAria}>
         <Suspense fallback={<div className="map map--loading">{t.earlyWarning.mapLoading}</div>}>
-          <RiskMap cells={mapCells} context={context} centers={centers} theme={theme} flyTo={flyTo} onViewChange={setViewInfo} />
+          <RiskMap cells={mapCells} context={context} centers={centers} theme={theme} flyTo={flyTo} onViewChange={onViewChange} />
         </Suspense>
         <GlobalNavigator
           activeId={activePreset}
-          onSelect={handlePreset}
+          onSelect={selectPreset}
           resolution={viewInfo?.resolution}
           visibleCount={viewInfo?.visibleCount}
         />

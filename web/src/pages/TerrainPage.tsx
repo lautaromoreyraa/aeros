@@ -17,6 +17,7 @@ import { useRememberedChoice } from "../hooks/useRememberedChoice";
 import type { LoadedRegion } from "../hooks/useRegion";
 import { useSectorCalendars } from "../hooks/useSectorCalendars";
 import { useWind } from "../hooks/useWind";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, yearlyTotals, type CellTotal } from "../util/aggregation";
 import type { Area, LngLat } from "../util/area";
@@ -26,7 +27,6 @@ import type { AlertDecision } from "../util/earlyWarning";
 import { daysAhead, nodesNear, summarizeDays } from "../util/fireWeather";
 import { terrainBrief, worstLevel } from "../util/terrainBrief";
 import { unitLabel } from "../util/format";
-import type { GlobalPreset } from "../util/globalRegions";
 import { monthKey, monthOfYear, yearOf } from "../util/months";
 import { COUNTRY_NAMES, placeLabel, placeNear } from "../util/places";
 import { eraComparison, recordAt } from "../util/sectorKpis";
@@ -97,19 +97,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
   const [month, setMonth] = useState(region.lastMonth);
   const [playing, setPlaying] = useState(false);
   const [globalCell, setGlobalCell] = useState<string | null>(null);
-  const [activePreset, setActivePreset] = useState<string | null>("gran-chaco");
-  const [flyTo, setFlyTo] = useState<{ longitude: number; latitude: number; zoom: number; key: number } | null>(null);
-  const [viewInfo, setViewInfo] = useState<{ resolution: number; visibleCount: number } | null>(null);
-
-  const handlePreset = useCallback((preset: GlobalPreset) => {
-    setActivePreset(preset.id);
-    setFlyTo((prev) => ({
-      longitude: preset.longitude,
-      latitude: preset.latitude,
-      zoom: preset.zoom,
-      key: (prev?.key ?? 0) + 1,
-    }));
-  }, []);
+  const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
 
   const tabs: { value: Tab; label: string }[] = [
     { value: "overview", label: lang === "es" ? "Resumen" : "Overview" },
@@ -302,7 +290,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             basemap="physical"
             describe={describe}
             flyTo={flyTo}
-            onViewChange={setViewInfo}
+            onViewChange={onViewChange}
           />
         </Suspense>
         <SiMark place="map" dark />
@@ -310,7 +298,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
         <div className="terrain__toolbar">
           <GlobalNavigator
             activeId={activePreset}
-            onSelect={handlePreset}
+            onSelect={selectPreset}
             resolution={viewInfo?.resolution}
             visibleCount={viewInfo?.visibleCount}
           />

@@ -2,9 +2,11 @@ import { Suspense, lazy, useMemo, useState } from "react";
 import type { Forecast } from "../api/types";
 import { AreaControls } from "../components/AreaControls";
 import { ForecastChart } from "../components/ForecastChart";
+import { GlobalNavigator } from "../components/GlobalNavigator";
 import { SiMark } from "../components/SiMark";
 import type { RiskCell } from "../components/RiskMap";
 import type { AreaSelection } from "../hooks/useAreaSelection";
+import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import type { Loadable } from "../hooks/useOutlook";
 import type { LoadedRegion } from "../hooks/useRegion";
 import { useI18n } from "../i18n/I18nContext";
@@ -31,6 +33,7 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
   const { lang, t } = useI18n();
   const forecast = state.status === "ready" ? state.data : null;
   const [horizon, setHorizon] = useState(1);
+  const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
   const { mode, area, draft } = chosen;
   const selection = useMemo(() => cellsInArea(region.centers, area), [region.centers, area]);
   const model = useMemo(() => (forecast ? fitIntervalModel(forecast) : null), [forecast]);
@@ -116,8 +119,16 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
             draft={draft}
             onAddVertex={chosen.addVertex}
             theme={theme}
+            flyTo={flyTo}
+            onViewChange={onViewChange}
           />
         </Suspense>
+        <GlobalNavigator
+          activeId={activePreset}
+          onSelect={selectPreset}
+          resolution={viewInfo?.resolution}
+          visibleCount={viewInfo?.visibleCount}
+        />
         <SiMark place="map" />
         <div className="map__legend ratio-legend">
           <span>{t.forecast.legendTitle(weekLabel(current.week_start, lang))}</span>
