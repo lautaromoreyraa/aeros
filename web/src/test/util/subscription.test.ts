@@ -1,18 +1,27 @@
 import { describe, expect, it } from "vitest";
+import * as subscription from "../../util/subscription";
 import {
+  CHANNELS,
   alertLanguage,
   answeredPlace,
   canSignUp,
   normalizeEmail,
-  normalizePhone,
   placeFromPosition,
   placeLabel,
   placesUrl,
   subscriptionRequest,
   telegramLink,
+  type SubscriptionAnswer,
 } from "../../util/subscription";
 
 const RESISTENCIA = { name: "Resistencia", region: "Chaco", country: "Argentina", lat: -27.45, lng: -58.99 };
+const BROWSER_SUBSCRIPTION = {
+  endpoint: "https://fcm.googleapis.com/fcm/send/dXJsLXNhZmUtdG9rZW4",
+  keys: {
+    p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    auth: "BTBZMqHH6r4Tts7J_aSIgg",
+  },
+};
 
 describe("normalizeEmail", () => {
   it("lower-cases a valid email and rejects a malformed one", () => {
@@ -21,10 +30,14 @@ describe("normalizeEmail", () => {
   });
 });
 
-describe("normalizePhone", () => {
-  it("keeps a number in international form", () => {
-    expect(normalizePhone("+54 9 (362) 400-0000")).toEqual({ address: "+5493624000000" });
-    expect(normalizePhone("362 400 0000")).toHaveProperty("error");
+describe("channels", () => {
+  it("offers push first, then Telegram and e-mail, and no SMS", () => {
+    expect(CHANNELS[0]?.value).toBe("push");
+    expect(CHANNELS.map((channel) => channel.value).sort()).toEqual(["email", "push", "telegram"]);
+  });
+
+  it("has no phone number normalization left", () => {
+    expect("normalizePhone" in subscription).toBe(false);
   });
 });
 
@@ -35,26 +48,31 @@ describe("subscriptionRequest", () => {
     expect(body).not.toHaveProperty("cells");
   });
 
-  it("carries an address for e-mail and SMS, never for Telegram", () => {
-    expect(subscriptionRequest("email", RESISTENCIA, "en", "a@b.co")).toHaveProperty("address", "a@b.co");
-    expect(subscriptionRequest("sms", RESISTENCIA, "es", "+5493624000000")).toHaveProperty("address", "+5493624000000");
-    expect(subscriptionRequest("telegram", RESISTENCIA, "es", "a@b.co")).not.toHaveProperty("address");
+  it("carries the browser endpoint as the address and its keys for push", () => {
+    expect(subscriptionRequest("push", RESISTENCIA, "es", undefined, BROWSER_SUBSCRIPTION)).toEqual({
+      channel: "push",
+      place: RESISTENCIA,
+      language: "es",
+      address: BROWSER_SUBSCRIPTION.endpoint,
+      keys: BROWSER_SUBSCRIPTION.keys,
+    });
   });
 
-  it("leaves the town out of an SMS sign-up that has none", () => {
-    expect(subscriptionRequest("sms", null, "es", "+5493624000000")).toEqual({
-      channel: "sms",
-      language: "es",
-      address: "+5493624000000",
-    });
+  it("carries an address for e-mail, never for Telegram", () => {
+    expect(subscriptionRequest("email", RESISTENCIA, "en", "a@b.co")).toHaveProperty("address", "a@b.co");
+    expect(subscriptionRequest("telegram", RESISTENCIA, "es", "a@b.co")).not.toHaveProperty("address");
+    expect(subscriptionRequest("telegram", RESISTENCIA, "es")).not.toHaveProperty("keys");
   });
 });
 
 describe("canSignUp", () => {
-  it("lets only SMS go without a town", () => {
-    expect(canSignUp("sms", null)).toBe(true);
+  it("needs a town for every channel", () => {
+    expect(canSignUp("push", null)).toBe(false);
     expect(canSignUp("telegram", null)).toBe(false);
     expect(canSignUp("email", null)).toBe(false);
+    expect(canSignUp("sms" as never, null)).toBe(false);
+    expect(canSignUp("push", RESISTENCIA)).toBe(true);
+    expect(canSignUp("telegram", RESISTENCIA)).toBe(true);
     expect(canSignUp("email", RESISTENCIA)).toBe(true);
   });
 });
@@ -65,6 +83,11 @@ describe("answeredPlace", () => {
     expect(answeredPlace({ id: "x", status: "subscribed" })).toBeNull();
     const broken = { id: "x", status: "subscribed", place: { name: "Resistencia" } } as never;
     expect(answeredPlace(broken)).toBeNull();
+  });
+
+  it("accepts the token a push sign-up answers", () => {
+    const answer: SubscriptionAnswer = { id: "x", status: "subscribed", token: "secret", place: RESISTENCIA };
+    expect(answeredPlace(answer)).toEqual(RESISTENCIA);
   });
 });
 

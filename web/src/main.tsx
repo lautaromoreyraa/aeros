@@ -10,6 +10,7 @@ import "./styles/outlook.css";
 import "./styles/landing.css";
 import "./styles/terrain.css";
 import "./styles/past-fires.css";
+import "./styles/inbox.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

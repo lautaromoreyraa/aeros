@@ -5,6 +5,7 @@ import { useEarlyWarning, useForecast } from "./hooks/useOutlook";
 import { useRegion } from "./hooks/useRegion";
 import { useTheme } from "./hooks/useTheme";
 import { AppShell, type Section } from "./layout/AppShell";
+import { AlertInboxPage } from "./pages/AlertInboxPage";
 import { EarlyWarningPage } from "./pages/EarlyWarningPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
 import { ForecastPage } from "./pages/ForecastPage";
@@ -13,12 +14,10 @@ import { PastFiresPage } from "./pages/PastFiresPage";
 import { TerrainPage } from "./pages/TerrainPage";
 import { alertDecision } from "./util/earlyWarning";
 
-/**
- * The dashboard lives at #dashboard and the presentation at the bare URL, so
- * the browser's back button, a reload and a shared link all land where expected.
- */
 const DASHBOARD_HASH = "#dashboard";
 const onDashboardUrl = () => window.location.hash === DASHBOARD_HASH;
+const INBOX_HASH = "#inbox";
+const onInboxUrl = () => window.location.hash === INBOX_HASH;
 
 export default function App() {
   const [unit, setUnit] = useState<Unit>("hotspots");
@@ -30,7 +29,6 @@ export default function App() {
   const forecast = useForecast();
   const report = warning.state.status === "ready" ? warning.state.data : null;
   const placeCell = state.data?.placeCell;
-  // An alert for another place is not the alert of the cell on screen.
   const placeReport = useMemo(() => {
     if (!report || !placeCell) return report;
     const cells = report.cells.filter((cell) => cell.cell === placeCell);
@@ -39,23 +37,19 @@ export default function App() {
       : { ...report, region: null, cells };
   }, [report, placeCell]);
   const decision = useMemo(() => alertDecision(placeReport), [placeReport]);
+  const [onInbox, setOnInbox] = useState(onInboxUrl);
   const [onLanding, setOnLanding] = useState(() => !onDashboardUrl());
-  // The open alert names one cell. A place on screen still wins inside the loader.
   const alertId = onLanding ? null : (alertDecision(report).cells[0]?.cell ?? null);
   useEffect(() => {
     showAlert(alertId);
   }, [alertId, showAlert]);
-  // The dashboard first mounts when the visitor leaves the landing: its
-  // deck.gl maps would compile their shaders on the same thread as the globe.
-  // Once mounted it stays, so a visit to the landing keeps the chosen area.
   const [dashboardMounted, setDashboardMounted] = useState(onDashboardUrl);
 
-  // In-page links such as #record also fire popstate; only a change of view
-  // resets the scroll.
   const landingRef = useRef(onLanding);
   landingRef.current = onLanding;
   useEffect(() => {
     const onPop = () => {
+      setOnInbox(onInboxUrl());
       const dashboard = onDashboardUrl();
       if (landingRef.current === !dashboard) return;
       setOnLanding(!dashboard);
@@ -63,7 +57,11 @@ export default function App() {
       window.scrollTo(0, 0);
     };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    window.addEventListener("hashchange", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onPop);
+    };
   }, []);
 
   const enterDashboard = useCallback(() => {
@@ -73,8 +71,6 @@ export default function App() {
     window.scrollTo(0, 0);
   }, []);
 
-  // Back to the presentation is a step back in history when the visitor came
-  // from it, so the browser's forward button returns to the dashboard.
   const showLanding = useCallback(() => {
     if (window.history.state?.fromLanding) window.history.back();
     else {
@@ -83,6 +79,20 @@ export default function App() {
       window.scrollTo(0, 0);
     }
   }, []);
+
+  const leaveInbox = useCallback((section?: string) => {
+    window.history.pushState(null, "", window.location.pathname + window.location.search);
+    setOnInbox(false);
+    setOnLanding(true);
+    window.scrollTo(0, 0);
+    if (section) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ block: "start" })),
+      );
+    }
+  }, []);
+
+  if (onInbox) return <AlertInboxPage onBack={leaveInbox} />;
 
   return (
     <>
@@ -104,8 +114,6 @@ export default function App() {
                 </button>
               </div>
             )}
-            {/* The calendar stays mounted while another view is open, so its
-                date range and picked month survive a visit to the forecast. */}
             {state.data && (
               <div hidden={section !== "calendar"}>
                 <ExplorerPage
@@ -148,7 +156,6 @@ export default function App() {
                 selection={selection}
               />
             )}
-            {/* The past fires bring their own data, so they need no region loaded. */}
             {section === "past" && <PastFiresPage />}
           </AppShell>
         </div>

@@ -34,25 +34,18 @@ logger = logging.getLogger()
 
 REGION_MIN_RATIO = 2.0
 REGION_ALPHA = 0.01
-# A repeated alert is sent again only when the region ratio grows this much.
 REGION_GROWTH = 1.25
 TOP_CELLS = 5
 TELEGRAM_API = "https://api.telegram.org"
 RESEND_API = "https://api.resend.com/emails"
 
-# Parameter names, never values. The defaults match the deployed stack.
 EMAIL_FROM_PARAMETER = "/aeros/alerts/email-from"
 EMAIL_TO_PARAMETER = "/aeros/alerts/email-to"
 TELEGRAM_TOKEN_PARAMETER = "/aeros/alerts/telegram-token"
 TELEGRAM_CHAT_PARAMETER = "/aeros/alerts/telegram-chat-id"
 RESEND_KEY_PARAMETER = "/aeros/alerts/resend-api-key"
-TWILIO_ACCOUNT_SID_PARAMETER = "/aeros/alerts/twilio-account-sid"
-TWILIO_AUTH_TOKEN_PARAMETER = "/aeros/alerts/twilio-auth-token"
-TWILIO_FROM_PARAMETER = "/aeros/alerts/twilio-from"
-#: MVP sender: an Android SIM via httpSMS. The key and the signing key are SecureString.
-HTTPSMS_API_KEY_PARAMETER = "/aeros/alerts/httpsms-api-key"
-HTTPSMS_FROM_PARAMETER = "/aeros/alerts/httpsms-from"
-HTTPSMS_SIGNING_KEY_PARAMETER = "/aeros/alerts/httpsms-signing-key"
+VAPID_PRIVATE_KEY_PARAMETER = "/aeros/alerts/vapid-private-key"
+VAPID_PUBLIC_KEY_PARAMETER = "/aeros/alerts/vapid-public-key"
 
 
 class AlertError(RuntimeError):
@@ -101,7 +94,6 @@ class Alert:
     cells: tuple[str, ...] = field(default_factory=tuple)
 
 
-# (url, json body) -> parsed JSON answer
 Post = Callable[[str, dict], dict]
 
 
@@ -241,7 +233,6 @@ def send_email(ses, sender: str, recipients: list[str], subject: str, text: str)
 def send_telegram(
     post: Post, token: str, chat_id: str, text: str, reply_markup: dict | None = None
 ) -> None:
-    # Plain text on purpose: no parse_mode means nothing in the text needs escaping.
     body: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
     if reply_markup:
         body["reply_markup"] = reply_markup
@@ -279,7 +270,6 @@ def _http_post(
     request = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
-        # A User-Agent is required: Resend's edge refuses requests without one.
         headers={
             "Content-Type": "application/json",
             "User-Agent": "aeros-alerts",
@@ -291,7 +281,6 @@ def _http_post(
         with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
-        # The error body names the problem without echoing the token or the key.
         try:
             error = json.loads(exc.read())
             detail = error.get("description") or error.get("message") or ""
@@ -331,7 +320,6 @@ def send_resend(post: Post, sender: str, recipients: list[str], subject: str, te
     return sent
 
 
-#: Sends one message to a list of recipients; returns how many went out, raises if none did.
 MailSender = Callable[[list[str], str, str], int]
 
 
@@ -418,7 +406,6 @@ def deliver(
             send_telegram(post or _http_post, token, chat_id, text)
             channels["telegram"] = "sent"
     except Exception as exc:
-        # Belt and braces: whatever raised, the token never reaches the log.
         message = str(exc).replace(token, "***") if token else str(exc)
         logger.error("Telegram alert failed: %s", message)
         channels["telegram"] = "failed"
@@ -443,8 +430,6 @@ def notify(
     if kind == "none":
         if state and state.get("active"):
             if report.get("region") is None:
-                # No data in the window (or no climatology) says nothing about the fire:
-                # closing the episode would announce the same fire as new once data is back.
                 logger.info("no regional result in this report; the open alert stays open")
             else:
                 save_state(s3, bucket, settings.state_key, {"active": False})

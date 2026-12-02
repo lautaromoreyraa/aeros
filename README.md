@@ -13,7 +13,7 @@ Satellite fire early warning, built on 26 years of MODIS and VIIRS hotspots brou
 |---|---|
 | Anyone asking whether a season was worse | One harmonized record, 2000 to today, with a 90 % interval for any area and period |
 | Fire brigades, land managers, local governments | A calendar of burning activity by month and year, the anomaly against the history, the critical months, and a CSV |
-| People who live there | A message by SMS, Telegram or e-mail when an anomalous fire risk is detected near their location |
+| People who live there | A browser notification, a Telegram message or an e-mail when an anomalous fire risk is detected near their location |
 
 - **Visual Story Deck**: [`slides/visual-deck.html`](slides/visual-deck.html) (1080p slide deck covering the planetary problem, data crossing, and multi-channel warning matrix)
 - **Interactive Pitch Deck**: [`slides/index.html`](slides/index.html)
@@ -51,7 +51,7 @@ flowchart TB
 
   subgraph dispatch["4. Multichannel Warning Delivery Matrix"]
     direction TB
-    SMS["SMS Gateway (Twilio / httpSMS)<br/>160-char high-urgency message<br/>Zero-data & low-connectivity rural zones"]
+    PUSH["Web Push (VAPID, RFC 8291)<br/>Free notification on the subscriber device<br/>Kept on the device alerts page"]
     TG["Telegram Bot Service<br/>Interactive alerts with coordinates,<br/>wind heading, and risk level cards"]
     SES["Amazon SES Email<br/>Full operational situational report<br/>for land managers and civil defense"]
   end
@@ -69,7 +69,7 @@ flowchart TB
   POISSON & GBM --> LAMBDA
   EB --> LAMBDA
   LAMBDA <--> DDB
-  LAMBDA --> SMS & TG & SES
+  LAMBDA --> PUSH & TG & SES
   CALIB & GBM & GOES --> S3CF
   S3CF --> TWIN
 ```
@@ -86,11 +86,11 @@ flowchart TD
   GEO -- "No" --> DISCARD["Suppress (Prevent alert fatigue)"]
   GEO -- "Yes" --> ROUTE{"Selected Delivery Channel"}
 
-  ROUTE -- "SMS" --> C_SMS["SMS Gateway (Twilio / httpSMS)<br/>160-char text optimized for low connectivity<br/>Works without internet or data coverage"]
+  ROUTE -- "Push" --> C_PUSH["Web Push to the browser<br/>Short notification that opens the alerts page,<br/>where every alert stays on the device"]
   ROUTE -- "Telegram" --> C_TG["Telegram Bot (@AerosAlertBot)<br/>Rich card with coordinates, wind vector,<br/>and emergency checklist"]
   ROUTE -- "Email" --> C_EMAIL["Amazon SES Email<br/>Full briefing with meteorological context,<br/>historical comparison, and response checklist"]
 
-  C_SMS --> RECV1["Rural Residents & Field Volunteer Crews"]
+  C_PUSH --> RECV1["Residents & Field Volunteer Crews"]
   C_TG --> RECV2["Local Brigades & Command Coordinators"]
   C_EMAIL --> RECV3["Civil Defense & Environmental Authorities"]
 ```

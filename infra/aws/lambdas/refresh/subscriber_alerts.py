@@ -15,17 +15,21 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
-from datetime import datetime
+import secrets
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 
 import alerts
 import fire_alerts
 import notifier
-import sms
+import push
 from alerts_api import unsubscribe_url
 from subscriptions import Store, Subscriptions
 
 logger = logging.getLogger()
+
+DEFAULT_SUBJECT = "https://aer-os.health"
+MAX_PUSH_REFUSALS = 3
 
 
 @dataclass(frozen=True)
@@ -38,11 +42,7 @@ class SubscriberSettings:
     resend_key_parameter: str = alerts.RESEND_KEY_PARAMETER
     telegram_token_parameter: str = alerts.TELEGRAM_TOKEN_PARAMETER
     fire_radius_km: float | None = None
-    twilio_account_sid_parameter: str = alerts.TWILIO_ACCOUNT_SID_PARAMETER
-    twilio_auth_token_parameter: str = alerts.TWILIO_AUTH_TOKEN_PARAMETER
-    twilio_from_parameter: str = alerts.TWILIO_FROM_PARAMETER
-    httpsms_api_key_parameter: str = alerts.HTTPSMS_API_KEY_PARAMETER
-    httpsms_from_parameter: str = alerts.HTTPSMS_FROM_PARAMETER
+    vapid_private_key_parameter: str = alerts.VAPID_PRIVATE_KEY_PARAMETER
 
     @classmethod
     def from_environment(cls) -> SubscriberSettings | None:
@@ -62,18 +62,8 @@ class SubscriberSettings:
                 "ALERT_TELEGRAM_TOKEN_PARAMETER", alerts.TELEGRAM_TOKEN_PARAMETER
             ),
             fire_radius_km=radius,
-            twilio_account_sid_parameter=env.get(
-                "TWILIO_ACCOUNT_SID_PARAMETER", alerts.TWILIO_ACCOUNT_SID_PARAMETER
-            ),
-            twilio_auth_token_parameter=env.get(
-                "TWILIO_AUTH_TOKEN_PARAMETER", alerts.TWILIO_AUTH_TOKEN_PARAMETER
-            ),
-            twilio_from_parameter=env.get("TWILIO_FROM_PARAMETER", alerts.TWILIO_FROM_PARAMETER),
-            httpsms_api_key_parameter=env.get(
-                "HTTPSMS_API_KEY_PARAMETER", alerts.HTTPSMS_API_KEY_PARAMETER
-            ),
-            httpsms_from_parameter=env.get(
-                "HTTPSMS_FROM_PARAMETER", alerts.HTTPSMS_FROM_PARAMETER
+            vapid_private_key_parameter=env.get(
+                "VAPID_PRIVATE_KEY_PARAMETER", alerts.VAPID_PRIVATE_KEY_PARAMETER
             ),
         )
 
@@ -98,14 +88,12 @@ def run(
     ssm,
     ses=None,
     post: alerts.Post | None = None,
-    post_sms: sms.PostForm | None = None,
-    post_httpsms: sms.PostJson | None = None,
+    post_push: push.Post | None = None,
     now: datetime | None = None,
 ) -> dict:
     """Tells each subscriber about the possible fires near them in a GOES-19 report."""
-    clock = {"now": lambda: now} if now else {}  # the default clock is the real one
+    clock = {"now": lambda: now} if now else {}
     subscriptions = Subscriptions(store, area=settings.area, **clock)
-    # Pending sign-ups past their day go now, whatever the store does by itself.
     subscriptions.purge_expired()
 
     senders: dict[str, fire_alerts.Sender] = {}
@@ -129,18 +117,19 @@ def run(
     )
     if send:
         senders["email"] = notifier.mail_sender(send)
-    api_key = alerts.read_optional_parameter(ssm, settings.httpsms_api_key_parameter)
-    gateway = alerts.read_optional_parameter(ssm, settings.httpsms_from_parameter)
-    if api_key and gateway:
-        senders["sms"] = _httpsms_sender(api_key, gateway, post_httpsms)
-    else:
-        account = alerts.read_optional_parameter(ssm, settings.twilio_account_sid_parameter)
-        twilio_token = alerts.read_optional_parameter(ssm, settings.twilio_auth_token_parameter)
-        from_number = alerts.read_optional_parameter(ssm, settings.twilio_from_parameter)
-        if account and twilio_token and from_number:
-            senders["sms"] = _sms_sender(account, twilio_token, from_number, post_sms)
+    gone: list[str] = []
+    vapid_key = alerts.read_optional_parameter(ssm, settings.vapid_private_key_parameter)
+    if vapid_key:
+        senders["push"] = _push_sender(
+            vapid_key,
+            settings.web_url or DEFAULT_SUBJECT,
+            post_push or push.http_post,
+            now,
+            store,
+            gone,
+        )
 
-    return fire_alerts.notify(
+    summary = fire_alerts.notify(
         report,
         subscriptions,
         senders,
@@ -151,17 +140,57 @@ def run(
         now=now,
         radius_km=settings.fire_radius_km,
     )
+    summary["gone"] = len(gone)
+    return summary
 
 
-def _sms_sender(account_sid: str, token: str, from_number: str, post: sms.PostForm | None):
-    def send(subscription, subject: str, text: str) -> None:
-        sms.send_sms(account_sid, token, from_number, str(subscription.address), text, post=post)
+def _push_sender(
+    private_key: str,
+    web_url: str,
+    post: push.Post,
+    now: datetime | None,
+    store: Store,
+    gone: list[str],
+):
+    def send(subscription, title: str, body: str) -> None:
+        when = now or datetime.now(UTC)
+        payload = {
+            "title": title,
+            "body": body,
+            "url": f"{web_url.rstrip('/')}/#inbox",
+            "tag": "aeros-fire",
+            "id": secrets.token_urlsafe(9),
+            "sent_at": when.isoformat(timespec="seconds"),
+        }
+        try:
+            push.send_push(
+                str(subscription.address),
+                subscription.keys or {},
+                payload,
+                private_key,
+                web_url,
+                post=post,
+                now=when,
+            )
+        except push.PushGone:
+            store.delete(subscription.id)
+            gone.append(subscription.id)
+            raise
+        except push.PushError as exc:
+            if exc.refused:
+                _count_refusal(store, subscription, gone)
+            raise
 
     return send
 
 
-def _httpsms_sender(api_key: str, from_number: str, post: sms.PostJson | None):
-    def send(subscription, subject: str, text: str) -> None:
-        sms.send_httpsms(api_key, from_number, str(subscription.address), text, post=post)
-
-    return send
+def _count_refusal(store: Store, subscription, gone: list[str]) -> None:
+    """Three 4xx in a row and the subscription goes: a fake endpoint must not stay forever."""
+    memory = dict(subscription.memory or {})
+    refusals = int(memory.get(fire_alerts.PUSH_REFUSALS, 0)) + 1
+    if refusals >= MAX_PUSH_REFUSALS:
+        store.delete(subscription.id)
+        gone.append(subscription.id)
+        return
+    memory[fire_alerts.PUSH_REFUSALS] = refusals
+    store.put(replace(subscription, memory=memory))

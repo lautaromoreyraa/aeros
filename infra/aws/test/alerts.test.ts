@@ -33,7 +33,6 @@ function actionsOf(statement: Record<string, any>): string[] {
   return Array.isArray(action) ? action : [action];
 }
 
-/** The statements of the function with this handler, found through its role. */
 function statementsOfHandler(template: Template, handler: string): Array<Record<string, any>> {
   const functions = template.findResources("AWS::Lambda::Function", {
     Properties: { Handler: handler },
@@ -60,7 +59,7 @@ beforeAll(() => {
 describe("subscriptions table", () => {
   it("is provisioned well inside the always-free 25 read and 25 write units", () => {
     data.hasResourceProperties("AWS::DynamoDB::Table", {
-      BillingMode: Match.absent(), // absent means PROVISIONED
+      BillingMode: Match.absent(),
       ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 },
       KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
       TimeToLiveSpecification: { AttributeName: "ttl", Enabled: true },
@@ -74,7 +73,7 @@ describe("subscriptions table", () => {
     expect(table.Properties.PointInTimeRecoverySpecification).toBeUndefined();
     expect(table.Properties.StreamSpecification).toBeUndefined();
     expect(table.Properties.GlobalSecondaryIndexes).toBeUndefined();
-    expect(table.Properties.SSESpecification).toBeUndefined(); // the free AWS-owned key
+    expect(table.Properties.SSESpecification).toBeUndefined();
     data.resourceCountIs("AWS::ApplicationAutoScaling::ScalableTarget", 0);
   });
 
@@ -119,7 +118,7 @@ describe("alert subscriptions API", () => {
     expect(urls.every((u) => u.Properties.AuthType === "AWS_IAM")).toBe(true);
   });
 
-  it("reads only the sender, the Resend key and the bot name", () => {
+  it("reads only the sender, the Resend key, the bot name and the push public key", () => {
     const reads = statementsOfHandler(web, "alerts_api.handler").filter((s) =>
       actionsOf(s).includes("ssm:GetParameter"),
     );
@@ -128,8 +127,27 @@ describe("alert subscriptions API", () => {
     expect(json).toContain(":parameter/aeros/alerts/email-from");
     expect(json).toContain(":parameter/aeros/alerts/resend-api-key");
     expect(json).toContain(":parameter/aeros/alerts/telegram-bot");
+    expect(json).toContain(":parameter/aeros/alerts/vapid-public-key");
     expect(json).not.toContain("telegram-token");
+    expect(json).not.toContain("vapid-private-key");
     expect(json).not.toContain("*");
+  });
+
+  it("knows the parameter of the push public key and never the private one", () => {
+    web.hasResourceProperties("AWS::Lambda::Function", {
+      Handler: "alerts_api.handler",
+      Environment: {
+        Variables: Match.objectLike({
+          VAPID_PUBLIC_KEY_PARAMETER: "/aeros/alerts/vapid-public-key",
+        }),
+      },
+    });
+    const all = JSON.stringify(statementsOfHandler(web, "alerts_api.handler"));
+    expect(all).not.toContain("vapid-private-key");
+    const [fn] = Object.values(
+      web.findResources("AWS::Lambda::Function", { Properties: { Handler: "alerts_api.handler" } }),
+    ) as any[];
+    expect(JSON.stringify(fn.Properties.Environment.Variables)).not.toContain("vapid-private-key");
   });
 
   it("sends e-mail only from the sender identity, and not at all without one", () => {
@@ -151,7 +169,6 @@ describe("alert subscriptions API", () => {
   });
 });
 
-/** A fire report reads two kinds of object with GetObject, and nothing else of S3. */
 function expectFireCheckReadsOnly(statements: any[]): void {
   const s3 = statements.filter((s) => actionsOf(s).some((a: string) => a.startsWith("s3:")));
   expect(s3).toHaveLength(1);
@@ -166,7 +183,7 @@ function expectFireCheckReadsOnly(statements: any[]): void {
 describe("Telegram webhook", () => {
   it("is a public function URL, and says why", () => {
     const urls = Object.values(refresh.findResources("AWS::Lambda::Url")) as any[];
-    expect(urls).toHaveLength(2);
+    expect(urls).toHaveLength(1);
     expect(urls.every((url) => url.Properties.AuthType === "NONE")).toBe(true);
     refresh.hasResourceProperties("AWS::Lambda::Function", {
       Handler: "alerts_api.webhook",
@@ -184,7 +201,6 @@ describe("Telegram webhook", () => {
       Principal: "*",
     });
     refresh.hasOutput("TelegramWebhookUrl", {});
-    refresh.hasOutput("SmsWebhookUrl", {});
   });
 
   it("reads the bot token and the webhook secret, and nothing else", () => {
@@ -208,7 +224,44 @@ describe("Telegram webhook", () => {
   });
 });
 
+describe("SMS is gone", () => {
+  it("has no inbound SMS function nor its URL output", () => {
+    for (const template of [data, web, refresh]) {
+      expect(Object.keys(template.toJSON().Resources ?? {}).filter((id) => id.startsWith("SmsWebhook"))).toEqual([]);
+      expect(Object.keys(template.toJSON().Outputs ?? {})).not.toContain("SmsWebhookUrl");
+    }
+  });
+
+  it("leaves no environment variable or parameter grant about httpSMS or Twilio", () => {
+    for (const stack of Object.values(stacks)) {
+      const template = Template.fromStack(stack);
+      const functions = Object.values(template.findResources("AWS::Lambda::Function")) as any[];
+      const environment = JSON.stringify(functions.map((fn) => fn.Properties.Environment ?? {})).toLowerCase();
+      expect(environment, stack.stackName).not.toContain("twilio");
+      expect(environment, stack.stackName).not.toContain("httpsms");
+      const grants = JSON.stringify(statements(template)).toLowerCase();
+      expect(grants, stack.stackName).not.toContain("twilio");
+      expect(grants, stack.stackName).not.toContain("httpsms");
+    }
+  });
+});
+
 describe("the GOES watch notifies subscribers", () => {
+  it("reads the push private key to sign and encrypt alerts", () => {
+    refresh.hasResourceProperties("AWS::Lambda::Function", {
+      Handler: "goes_watch.handler",
+      Environment: {
+        Variables: Match.objectLike({
+          VAPID_PRIVATE_KEY_PARAMETER: "/aeros/alerts/vapid-private-key",
+        }),
+      },
+    });
+    const reads = statementsOfHandler(refresh, "goes_watch.handler").filter((s) =>
+      actionsOf(s).includes("ssm:GetParameter"),
+    );
+    expect(JSON.stringify(reads.map((s) => s.Resource))).toContain(":parameter/aeros/alerts/vapid-private-key");
+  });
+
   it("knows the table and the optional wind file", () => {
     refresh.hasResourceProperties("AWS::Lambda::Function", {
       Handler: "goes_watch.handler",
@@ -236,7 +289,6 @@ describe("shipped code", () => {
     .filter((f) => f.endsWith(".py"))
     .map((f) => f.slice(0, -3));
 
-  /** Local modules a Python file imports, at the top level. */
   function importsOf(module: string): string[] {
     const source = readFileSync(path.join(REFRESH_LAMBDA_DIR, `${module}.py`), "utf8");
     const found = new Set<string>();
@@ -260,6 +312,12 @@ describe("shipped code", () => {
 
   it("ships nothing that is not a module of the handlers", () => {
     expect([...exclude].filter((f) => !modules.includes(f.slice(0, -3)))).toEqual([]);
+  });
+
+  it("pins the cryptography the push encryption needs in the layer", () => {
+    const requirements = readFileSync(path.join(REFRESH_LAMBDA_DIR, "..", "layer", "requirements.txt"), "utf8");
+    const pins = requirements.split(/\s+/).filter(Boolean);
+    expect(pins).toContain("cryptography==50.0.2");
   });
 
   it("keeps the field radio relay out of the Lambda zip", () => {
