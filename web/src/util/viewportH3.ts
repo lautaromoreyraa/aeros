@@ -45,6 +45,28 @@ export function paddedBounds(
   };
 }
 
+export interface SettledView {
+  longitude: number;
+  latitude: number;
+  zoom: number;
+}
+
+const ZOOM_STEP = 0.5;
+const STEPS_PER_VIEW = 6;
+export const SETTLED_PAD = 0.4;
+
+export function settleView(longitude: number, latitude: number, zoom: number, width: number): SettledView {
+  const settledZoom = Math.floor(Math.max(0, zoom) / ZOOM_STEP) * ZOOM_STEP;
+  const span = (Math.max(width, 320) / (256 * Math.pow(2, settledZoom))) * 360;
+  const step = span / STEPS_PER_VIEW;
+  const snap = (value: number) => Math.round(value / step) * step;
+  return {
+    longitude: snap(longitude),
+    latitude: Math.max(-85, Math.min(85, snap(latitude))),
+    zoom: settledZoom,
+  };
+}
+
 export function inBounds(lng: number, lat: number, bounds: BoundingBox): boolean {
   if (lat < bounds.south || lat > bounds.north) return false;
   if (bounds.west <= bounds.east) return lng >= bounds.west && lng <= bounds.east;

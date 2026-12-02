@@ -6,6 +6,8 @@ import { cellToBoundary, cellToLatLng } from "h3-js";
 import type { Unit } from "../api/types";
 import type { Locality } from "../hooks/useRegion";
 import { DETAIL_ZOOM } from "../util/parents";
+import type { FlyTarget, MapView } from "../hooks/useGlobalNavigation";
+import { useSettledViewport } from "../hooks/useSettledViewport";
 import { useI18n } from "../i18n/I18nContext";
 import type { CellTotal } from "../util/aggregation";
 import { boundsOf, type Area, type LngLat } from "../util/area";
@@ -13,7 +15,7 @@ import { type Rgb, VIRIDIS, sampleRamp, sqrtScale } from "../util/colorRamp";
 import { cellAlpha, columnScale } from "../util/columns";
 import { formatCount, unitLabel } from "../util/format";
 import { focusPadding, leaderEnd, type Point } from "../util/mapFocus";
-import { cullTotals, paddedBounds, resolutionForZoom, rollupTotals, viewportGrid } from "../util/viewportH3";
+import { cullTotals, resolutionForZoom, rollupTotals, viewportGrid } from "../util/viewportH3";
 import type { WindField } from "../util/wind";
 import { WindParticles } from "./WindParticles";
 import { BASEMAP, ON_TOP, areaLayers, initialView, rasterLayer, type Basemap } from "./mapLayers";
@@ -64,9 +66,9 @@ interface Props {
   wind?: { field: WindField; hour: number; playing: boolean; onToggle: () => void } | null;
   /** Close zoom loads the 300 km parent ring. Zooming back out drops those cells. */
   onLocality?: (place: Locality | null) => void;
-  flyTo?: { longitude: number; latitude: number; zoom: number; key: number } | null;
+  flyTo?: FlyTarget | null;
   showGlobalGrid?: boolean;
-  onViewChange?: (view: { longitude: number; latitude: number; zoom: number; resolution: number; visibleCount: number }) => void;
+  onViewChange?: (view: MapView) => void;
 }
 
 export default function HexMap(props: Props) {
@@ -155,35 +157,32 @@ export default function HexMap(props: Props) {
     .map((value) => (value ?? 0).toFixed(5))
     .join(",");
 
-  const targetRes = resolutionForZoom(viewState.zoom);
-  const rolledTotals = useMemo(() => rollupTotals(totals, targetRes), [totals, targetRes]);
-  const bounds = useMemo(
-    () =>
-      paddedBounds(
-        viewState.longitude,
-        viewState.latitude,
-        viewState.zoom,
-        container.current?.clientWidth ?? 1200,
-        container.current?.clientHeight ?? 800,
-      ),
-    [viewState.longitude, viewState.latitude, viewState.zoom],
+  const settled = useSettledViewport(
+    viewState.longitude,
+    viewState.latitude,
+    viewState.zoom,
+    container.current?.clientWidth ?? 1200,
+    container.current?.clientHeight ?? 800,
   );
+  const targetRes = settled.resolution;
+  const bounds = settled.bounds;
+  const rolledTotals = useMemo(() => rollupTotals(totals, targetRes), [totals, targetRes]);
   const visibleTotals = useMemo(() => cullTotals(rolledTotals, bounds, 650), [rolledTotals, bounds]);
   const occupied = useMemo(() => new Set(visibleTotals.map((cell) => cell.cell)), [visibleTotals]);
   const gridCells = useMemo(
-    () => (showGlobalGrid ? viewportGrid(viewState.latitude, viewState.longitude, viewState.zoom, bounds, occupied, 260) : []),
-    [showGlobalGrid, viewState.latitude, viewState.longitude, viewState.zoom, bounds, occupied],
+    () => (showGlobalGrid ? viewportGrid(settled.latitude, settled.longitude, settled.zoom, bounds, occupied, 260) : []),
+    [showGlobalGrid, settled.latitude, settled.longitude, settled.zoom, bounds, occupied],
   );
 
   useEffect(() => {
     onViewChange?.({
-      longitude: viewState.longitude,
-      latitude: viewState.latitude,
-      zoom: viewState.zoom,
+      longitude: settled.longitude,
+      latitude: settled.latitude,
+      zoom: settled.zoom,
       resolution: targetRes,
       visibleCount: visibleTotals.length + gridCells.length,
     });
-  }, [onViewChange, viewState.longitude, viewState.latitude, viewState.zoom, targetRes, visibleTotals.length, gridCells.length]);
+  }, [onViewChange, settled.longitude, settled.latitude, settled.zoom, targetRes, visibleTotals.length, gridCells.length]);
 
   // Same scale for raw and harmonized so the toggle shows the real difference.
   const max = useMemo(() => rolledTotals.reduce((value, cell) => Math.max(value, cell.harmonized, cell.stacked), 0), [rolledTotals]);

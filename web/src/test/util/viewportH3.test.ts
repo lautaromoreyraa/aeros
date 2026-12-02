@@ -6,7 +6,9 @@ import {
   inBounds,
   paddedBounds,
   resolutionForZoom,
+  SETTLED_PAD,
   rollupTotals,
+  settleView,
   viewportGrid,
 } from "../../util/viewportH3";
 
@@ -72,5 +74,37 @@ describe("viewportH3", () => {
 
     const pacificBounds = paddedBounds(-140, 0, 5, 800, 600, 0.1);
     expect(viewportGrid(0, -140, 5, pacificBounds, new Set(), 50)).toEqual([]);
+  });
+
+  it("keeps the settled view while a pan stays inside one step", () => {
+    const start = settleView(-60.5, -24.5, 5.2, 1000);
+    expect(settleView(-60.55, -24.48, 5.3, 1000)).toEqual(start);
+    expect(settleView(-60.5, -24.5, 5.2, 1000).zoom).toBe(5);
+  });
+
+  it("moves the settled view once the pan crosses a step or the zoom a half level", () => {
+    const start = settleView(-60.5, -24.5, 5.2, 1000);
+    expect(settleView(-48, -24.5, 5.2, 1000).longitude).not.toBe(start.longitude);
+    expect(settleView(-60.5, -24.5, 5.6, 1000).zoom).toBe(5.5);
+  });
+
+  it("covers the real screen with the settled bounds", () => {
+    const width = 1200;
+    const height = 800;
+    for (const [lon, lat, zoom] of [
+      [-60.5, -24.5, 5.2],
+      [14.3, 40.1, 4.9],
+      [134.7, -24.2, 3.3],
+      [-120.2, 37.4, 7.4],
+      [21.1, -2.6, 1.7],
+    ] as const) {
+      const real = paddedBounds(lon, lat, zoom, width, height, 0);
+      const settled = settleView(lon, lat, zoom, width);
+      const covered = paddedBounds(settled.longitude, settled.latitude, settled.zoom, width, height, SETTLED_PAD);
+      expect(covered.west).toBeLessThanOrEqual(real.west);
+      expect(covered.east).toBeGreaterThanOrEqual(real.east);
+      expect(covered.south).toBeLessThanOrEqual(real.south);
+      expect(covered.north).toBeGreaterThanOrEqual(real.north);
+    }
   });
 });

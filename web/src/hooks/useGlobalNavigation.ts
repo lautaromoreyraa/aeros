@@ -13,6 +13,12 @@ export interface ViewInfo {
   visibleCount: number;
 }
 
+export interface MapView extends ViewInfo {
+  longitude: number;
+  latitude: number;
+  zoom: number;
+}
+
 export function nextViewInfo(previous: ViewInfo | null, view: ViewInfo): ViewInfo {
   return previous && previous.resolution === view.resolution && previous.visibleCount === view.visibleCount
     ? previous

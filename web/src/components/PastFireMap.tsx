@@ -7,7 +7,6 @@ import { cellToLatLng } from "h3-js";
 import { boundsOf, type LngLat } from "../util/area";
 import { formatCount } from "../util/format";
 import { busiestCells, emberColor, type BurntCell, type PastFire } from "../util/pastFires";
-import { paddedBounds, viewportGrid } from "../util/viewportH3";
 import { BASEMAP, SATELLITE, SATELLITE_ATTRIBUTION, rasterLayer } from "./mapLayers";
 
 /**
@@ -56,33 +55,10 @@ export default function PastFireMap({ fire, cells, current, timeOf }: Props) {
     if (element) setView(frame(reach, element.clientWidth, element.clientHeight));
   }, [reach, resets]);
 
-  const gridCells = useMemo(() => {
-    if (!view) return [];
-    const bounds = paddedBounds(
-      view.longitude,
-      view.latitude,
-      view.zoom,
-      container.current?.clientWidth ?? 1200,
-      container.current?.clientHeight ?? 800,
-    );
-    const occupied = new Set(cells.map((c) => c.cell));
-    return viewportGrid(view.latitude, view.longitude, view.zoom, bounds, occupied, 180);
-  }, [view, cells]);
-
   const layers = useMemo(
     () => [
       rasterLayer("imagery", SATELLITE),
       rasterLayer("places", BASEMAP.physical.labels),
-      new H3HexagonLayer<string>({
-        id: "global-grid",
-        data: gridCells,
-        getHexagon: (cell) => cell,
-        filled: false,
-        stroked: true,
-        extruded: false,
-        getLineColor: [238, 232, 223, 28],
-        lineWidthMinPixels: 1,
-      }),
       fire.outline &&
         new PathLayer<LngLat[]>({
           id: "outline",
@@ -104,7 +80,7 @@ export default function PastFireMap({ fire, cells, current, timeOf }: Props) {
         updateTriggers: { getFillColor: [current] },
       }),
     ],
-    [fire, cells, current, gridCells],
+    [fire, cells, current],
   );
 
   const tooltip = ({ object }: PickingInfo<BurntCell>) =>

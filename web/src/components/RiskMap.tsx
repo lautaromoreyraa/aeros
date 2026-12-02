@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DeckGL from "@deck.gl/react";
 import { FlyToInterpolator, type MapViewState, type PickingInfo } from "@deck.gl/core";
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
+import type { FlyTarget, MapView } from "../hooks/useGlobalNavigation";
+import { useSettledViewport } from "../hooks/useSettledViewport";
 import { useI18n } from "../i18n/I18nContext";
 import type { Area, LngLat } from "../util/area";
 import type { Rgb } from "../util/colorRamp";
-import { cachedCellCenter, inBounds, paddedBounds, resolutionForZoom, viewportGrid } from "../util/viewportH3";
+import { cachedCellCenter, inBounds, viewportGrid } from "../util/viewportH3";
 import { BASEMAP, areaLayers, initialView, rasterLayer } from "./mapLayers";
 
 export interface RiskCell {
@@ -29,8 +31,8 @@ interface Props {
   draft?: LngLat[];
   onAddVertex?: (point: LngLat) => void;
   theme: "light" | "dark";
-  flyTo?: { longitude: number; latitude: number; zoom: number; key: number } | null;
-  onViewChange?: (view: { longitude: number; latitude: number; zoom: number; resolution: number; visibleCount: number }) => void;
+  flyTo?: FlyTarget | null;
+  onViewChange?: (view: MapView) => void;
 }
 
 const escapeHtml = (text: string) =>
@@ -73,18 +75,15 @@ export default function RiskMap(props: Props) {
     }));
   }, [flyTo]);
 
-  const targetRes = resolutionForZoom(viewState.zoom);
-  const bounds = useMemo(
-    () =>
-      paddedBounds(
-        viewState.longitude,
-        viewState.latitude,
-        viewState.zoom,
-        container.current?.clientWidth ?? 1200,
-        container.current?.clientHeight ?? 800,
-      ),
-    [viewState.longitude, viewState.latitude, viewState.zoom],
+  const settled = useSettledViewport(
+    viewState.longitude,
+    viewState.latitude,
+    viewState.zoom,
+    container.current?.clientWidth ?? 1200,
+    container.current?.clientHeight ?? 800,
   );
+  const targetRes = settled.resolution;
+  const bounds = settled.bounds;
   const visibleContext = useMemo(() => {
     const result: string[] = [];
     for (const cell of context) {
@@ -99,19 +98,19 @@ export default function RiskMap(props: Props) {
     [visibleContext, cells],
   );
   const gridCells = useMemo(
-    () => viewportGrid(viewState.latitude, viewState.longitude, viewState.zoom, bounds, occupied, 220),
-    [viewState.latitude, viewState.longitude, viewState.zoom, bounds, occupied],
+    () => viewportGrid(settled.latitude, settled.longitude, settled.zoom, bounds, occupied, 220),
+    [settled.latitude, settled.longitude, settled.zoom, bounds, occupied],
   );
 
   useEffect(() => {
     onViewChange?.({
-      longitude: viewState.longitude,
-      latitude: viewState.latitude,
-      zoom: viewState.zoom,
+      longitude: settled.longitude,
+      latitude: settled.latitude,
+      zoom: settled.zoom,
       resolution: targetRes,
       visibleCount: visibleContext.length + gridCells.length + cells.length,
     });
-  }, [onViewChange, viewState.longitude, viewState.latitude, viewState.zoom, targetRes, visibleContext.length, gridCells.length, cells.length]);
+  }, [onViewChange, settled.longitude, settled.latitude, settled.zoom, targetRes, visibleContext.length, gridCells.length, cells.length]);
 
   const layers = useMemo(() => {
     const outline: [number, number, number, number] = theme === "dark" ? [236, 232, 225, 50] : [23, 24, 26, 45];
