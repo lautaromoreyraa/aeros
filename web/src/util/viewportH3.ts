@@ -1,6 +1,7 @@
-import { cellToLatLng, cellToParent, getResolution, gridDisk, latLngToCell } from "h3-js";
+import { cellToBoundary, cellToLatLng, cellToParent, getResolution, gridDisk, latLngToCell } from "h3-js";
 import type { CellTotal } from "./aggregation";
 import type { BoundingBox, LngLat } from "./area";
+import { isLand } from "./landMask";
 
 const centerCache = new Map<string, LngLat>();
 
@@ -79,11 +80,22 @@ export function cullTotals(totals: readonly CellTotal[], bounds: BoundingBox, ma
 }
 
 const RING_FOR_RES: Record<number, number> = {
-  1: 4,
-  2: 6,
-  3: 8,
-  4: 10,
+  1: 6,
+  2: 8,
+  3: 10,
+  4: 12,
 };
+
+function crossesAntimeridian(cell: string): boolean {
+  const vertices = cellToBoundary(cell);
+  let minLng = 180;
+  let maxLng = -180;
+  for (const [, lng] of vertices) {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
+  return maxLng - minLng > 180;
+}
 
 export function viewportGrid(
   lat: number,
@@ -103,6 +115,8 @@ export function viewportGrid(
     if (occupied.has(cell)) continue;
     const [lng, cellLat] = cachedCellCenter(cell);
     if (!inBounds(lng, cellLat, bounds)) continue;
+    if (!isLand(cellLat, lng)) continue;
+    if (Math.abs(lng) > 170 && crossesAntimeridian(cell)) continue;
     result.push(cell);
     if (result.length >= maxCells) break;
   }

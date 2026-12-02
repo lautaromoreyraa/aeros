@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { latLngToCell } from "h3-js";
+import { cellToLatLng, latLngToCell } from "h3-js";
+import { isLand } from "../../util/landMask";
 import {
   cullTotals,
   inBounds,
@@ -55,5 +56,21 @@ describe("viewportH3", () => {
     expect(grid.length).toBeGreaterThan(0);
     expect(grid.length).toBeLessThanOrEqual(50);
     expect(grid).not.toContain(center);
+    for (const cell of grid) {
+      const [lat, lon] = cellToLatLng(cell);
+      expect(isLand(lat, lon)).toBe(true);
+    }
+  });
+
+  it("omits ocean and polar cells from the viewport H3 grid", () => {
+    expect(isLand(-25, -60)).toBe(true);
+    expect(isLand(40, -4)).toBe(true);
+    expect(isLand(36, 138)).toBe(true);
+    expect(isLand(0, -140)).toBe(false);
+    expect(isLand(-25, -30)).toBe(false);
+    expect(isLand(-75, 0)).toBe(false);
+
+    const pacificBounds = paddedBounds(-140, 0, 5, 800, 600, 0.1);
+    expect(viewportGrid(0, -140, 5, pacificBounds, new Set(), 50)).toEqual([]);
   });
 });
