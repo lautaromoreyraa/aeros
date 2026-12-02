@@ -8,7 +8,6 @@ import { CriticalPeriodNote } from "../components/CriticalPeriodNote";
 import { DateRange } from "../components/DateRange";
 import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
-import { SiMark } from "../components/SiMark";
 import { MonthDetail } from "../components/MonthDetail";
 import { useCalendar } from "../hooks/useCalendar";
 import type { AreaSelection } from "../hooks/useAreaSelection";
@@ -144,7 +143,6 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           resolution={viewInfo?.resolution}
           visibleCount={viewInfo?.visibleCount}
         />
-        <SiMark place="map" />
         <div className="map__legend">
           <span>
             {t.explorer.mapLegend(

@@ -6,7 +6,6 @@ import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components
 import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
 import { TerrainFacts } from "../components/TerrainFacts";
-import { SiMark } from "../components/SiMark";
 import { MonthTimeline } from "../components/MonthTimeline";
 import { SectorOverview } from "../components/SectorOverview";
 import type { MapFocus } from "../components/HexMap";
@@ -293,7 +292,6 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             onViewChange={onViewChange}
           />
         </Suspense>
-        <SiMark place="map" dark />
 
         <div className="terrain__toolbar">
           <GlobalNavigator
