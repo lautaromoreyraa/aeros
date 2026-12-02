@@ -8,6 +8,7 @@
     "head head"
     "map side"
     "timeline side";
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: var(--space-4);
 }
 
@@ -25,12 +26,13 @@
   min-height: clamp(360px, 46vh, 540px);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  background: #05080c;
+  border: 1px solid var(--hairline);
+  background: #000;
 }
 
 .past__timeline {
   grid-area: timeline;
+  align-self: end;
 }
 
 .past__side {
@@ -42,14 +44,21 @@
 
 .past__total {
   font-family: var(--font-display);
-  font-stretch: 112%;
-  font-size: var(--text-xl);
+  font-stretch: 118%;
+  font-size: clamp(2rem, 2.6vw, 2.75rem);
   font-weight: 750;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  color: var(--color-text);
 }
 
 .past__total span {
+  display: block;
+  margin-top: var(--space-1);
+  font-stretch: 100%;
+  letter-spacing: 0;
+  line-height: 1.4;
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   font-weight: 400;
@@ -73,7 +82,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  background: var(--overlay);
   color: var(--color-text-muted);
   text-align: left;
   transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out);

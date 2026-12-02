@@ -47,7 +47,7 @@ export function SectorOverview({ records, unit, year, month }: Props) {
           : `Likely between ${formatCount(record.low)} and ${formatCount(record.high)}`}
       </p>
       <p>
-        <span className={`chip chip--${verdict}`}>{verdictLabel(verdict, lang)}</span>
+        <span className={`verdict-chip verdict-chip--${verdict}`}>{verdictLabel(verdict, lang)}</span>
       </p>
       <dl className="overview__facts">
         <div>

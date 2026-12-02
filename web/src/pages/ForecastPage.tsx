@@ -172,7 +172,7 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
             {areaLabel(area, selectedCount, lang)}
           </h2>
           <p className="summary__total">
-            {value(current.expected)}
+            <strong className="metric">{value(current.expected)}</strong>
             <span>{t.forecast.expectedUnits(units, weekLabel(current.week_start, lang))}</span>
           </p>
           <dl className="month-detail__list">

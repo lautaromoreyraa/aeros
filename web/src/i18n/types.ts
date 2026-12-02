@@ -125,7 +125,7 @@ export interface Translations {
     pickMonthPrompt: string;
     selectedMonth: string;
     latestMonthPrompt: string;
-    harmonizedInRange: (count: string, units: string) => string;
+    harmonizedInRange: (units: string) => string;
     rawComparisonNote: (rawCount: string, ref?: string) => string;
     noCellsInArea: string;
     viewSubAnomaly: string;

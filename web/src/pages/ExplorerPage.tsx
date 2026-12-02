@@ -186,7 +186,8 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           ) : (
             <>
               <p className="summary__total">
-                {t.explorer.harmonizedInRange(formatCount(total.harmonized), units)}
+                <strong className="metric">{formatCount(total.harmonized)}</strong>
+                <span>{t.explorer.harmonizedInRange(units)}</span>
               </p>
               <p className="summary__note">
                 {t.explorer.rawComparisonNote(formatCount(total.raw), reference)}

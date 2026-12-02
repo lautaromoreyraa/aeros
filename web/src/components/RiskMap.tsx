@@ -116,8 +116,8 @@ export default function RiskMap(props: Props) {
     const outline: [number, number, number, number] = theme === "dark" ? [236, 232, 225, 50] : [23, 24, 26, 45];
     const gridStroke: [number, number, number, number] = theme === "dark" ? [238, 232, 223, 28] : [23, 24, 26, 24];
     return [
-      rasterLayer(`basemap-${theme}`, BASEMAP[theme].base),
-      rasterLayer(`labels-${theme}`, BASEMAP[theme].labels),
+      rasterLayer(`basemap-${theme}`, BASEMAP[theme].base, undefined, 16, theme === "dark" ? BASEMAP.dark.tint : undefined),
+      rasterLayer(`labels-${theme}`, BASEMAP[theme].labels, undefined, 16, theme === "dark" ? BASEMAP.dark.labelTint : undefined),
       new H3HexagonLayer<string>({
         id: "global-grid",
         data: gridCells,

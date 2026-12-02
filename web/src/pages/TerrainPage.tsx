@@ -21,7 +21,7 @@ import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, yearlyTotals, type CellTotal } from "../util/aggregation";
 import type { Area, LngLat } from "../util/area";
-import { BLAZE, toCss } from "../util/colorRamp";
+import { EMBER, toCss } from "../util/colorRamp";
 import { criticalPeriod } from "../util/criticalPeriod";
 import type { AlertDecision } from "../util/earlyWarning";
 import { daysAhead, nodesNear, summarizeDays } from "../util/fireWeather";
@@ -281,7 +281,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             onAddVertex={NOTHING}
             theme="dark"
             reducedMotion={reducedMotion}
-            ramp={BLAZE}
+            ramp={EMBER}
             legible
             onPick={pick}
             focus={mapFocus}
@@ -328,7 +328,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             <span>{t.terrain.lessFire}</span>
             <span
               className="terrain__ramp"
-              style={{ background: `linear-gradient(to right, ${BLAZE.map((stop) => toCss(stop)).join(", ")})` }}
+              style={{ background: `linear-gradient(to right, ${EMBER.map((stop) => toCss(stop)).join(", ")})` }}
               aria-hidden="true"
             />
             <span>{t.terrain.moreFire}</span>

@@ -11,7 +11,7 @@ import { useSettledViewport } from "../hooks/useSettledViewport";
 import { useI18n } from "../i18n/I18nContext";
 import type { CellTotal } from "../util/aggregation";
 import { boundsOf, type Area, type LngLat } from "../util/area";
-import { type Rgb, VIRIDIS, sampleRamp, sqrtScale } from "../util/colorRamp";
+import { EMBER, type Rgb, sampleRamp, sqrtScale } from "../util/colorRamp";
 import { cellAlpha, columnScale } from "../util/columns";
 import { formatCount, unitLabel } from "../util/format";
 import { focusPadding, leaderEnd, type Point } from "../util/mapFocus";
@@ -76,7 +76,7 @@ export default function HexMap(props: Props) {
   const { lang, t } = useI18n();
   const ground = BASEMAP[props.basemap ?? theme];
   const groundId = props.basemap ?? theme;
-  const ramp = props.ramp ?? VIRIDIS;
+  const ramp = props.ramp ?? EMBER;
   const container = useRef<HTMLDivElement>(null);
   const fit = () => initialView(centers, container.current?.clientWidth ?? 0, container.current?.clientHeight ?? 0);
   const [viewState, setViewState] = useState<MapViewState>(() => initialView(centers, 0, 0));
@@ -198,11 +198,11 @@ export default function HexMap(props: Props) {
     const gridFill: [number, number, number, number] =
       groundId === "light" ? [23, 24, 26, 6] : [251, 182, 26, 5];
     return [
-      rasterLayer(`basemap-${groundId}`, ground.base, undefined, ground.maxZoom),
+      rasterLayer(`basemap-${groundId}`, ground.base, undefined, ground.maxZoom, "tint" in ground ? ground.tint : undefined),
       // Seen from afar, place names sit under the columns: context, never
       // covering the data. Close up they go on top, so a town can be found;
       // a legible map keeps them there at every zoom.
-      !closeUp && rasterLayer(`labels-${groundId}`, ground.labels),
+      !closeUp && rasterLayer(`labels-${groundId}`, ground.labels, undefined, 16, "labelTint" in ground ? ground.labelTint : undefined),
       showGlobalGrid &&
         new H3HexagonLayer<string>({
           id: "global-grid",
@@ -240,7 +240,7 @@ export default function HexMap(props: Props) {
         updateTriggers: { getElevation: [showRaw, max], getFillColor: [showRaw, max, selected, ramp, legible] },
       }),
       ...areaLayers(area, draft, theme),
-      closeUp && rasterLayer(`labels-top-${groundId}`, ground.labels, ON_TOP),
+      closeUp && rasterLayer(`labels-top-${groundId}`, ground.labels, ON_TOP, 16, "labelTint" in ground ? ground.labelTint : undefined),
     ];
   }, [visibleTotals, gridCells, showGlobalGrid, selected, showRaw, area, draft, drawing, theme, max, reducedMotion, ramp, closeUp, legible, heightScale, ground, groundId, onPick]);
 

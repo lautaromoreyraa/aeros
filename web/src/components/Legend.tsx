@@ -1,10 +1,10 @@
-import { DIVERGING, VIRIDIS, toCss } from "../util/colorRamp";
+import { DIVERGING, EMBER, toCss } from "../util/colorRamp";
 import type { Unit } from "../api/types";
 import { useI18n } from "../i18n/I18nContext";
 import { formatCount, unitLabel } from "../util/format";
 import type { CalendarView } from "./CalendarHeatmap";
 
-function gradient(stops: typeof VIRIDIS): string {
+function gradient(stops: typeof EMBER): string {
   return `linear-gradient(to right, ${stops.map((stop) => toCss(stop)).join(", ")})`;
 }
 
@@ -13,7 +13,7 @@ export function Legend({ view, max, unit }: { view: CalendarView; max: number; u
   const anomaly = view === "anomaly";
   return (
     <figure className="legend" aria-label={t.legend.colourScale}>
-      <div className="legend__bar" style={{ background: gradient(anomaly ? DIVERGING : VIRIDIS) }} />
+      <div className="legend__bar" style={{ background: gradient(anomaly ? DIVERGING : EMBER) }} />
       <figcaption className="legend__labels">
         {anomaly ? (
           <>

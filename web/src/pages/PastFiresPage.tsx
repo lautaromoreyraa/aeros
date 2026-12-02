@@ -127,7 +127,7 @@ export function PastFiresPage() {
       {fire && (
         <aside className="past__side" aria-label={lang === "es" ? "Acontecimientos" : "What happened"}>
           <p className="past__total">
-            {formatCount(detections)}
+            <strong className="metric">{formatCount(detections)}</strong>
             <span> {lang === "es" ? "focos detectados hasta ahora" : "fire detections so far"}</span>
           </p>
           <ol className="past-events">

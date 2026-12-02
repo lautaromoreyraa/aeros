@@ -194,7 +194,7 @@ export function EarlyWarningPage({ state, onRetry, region, theme }: Props) {
               {t.earlyWarning.studyRegion}
             </h2>
             <p className="summary__total">
-              {formatCount(report.region.observed)}
+              <strong className="metric">{formatCount(report.region.observed)}</strong>
               <span> {t.earlyWarning.hotspotsObserved}</span>
             </p>
             <dl className="month-detail__list">

@@ -135,7 +135,7 @@ export const en: Translations = {
     pickMonthPrompt: "Pick a month in the calendar to see its numbers.",
     selectedMonth: "Selected month",
     latestMonthPrompt: "Latest month in range vs. its usual value",
-    harmonizedInRange: (count, units) => `${count} harmonized ${units} in range`,
+    harmonizedInRange: (units) => `harmonized ${units} in range`,
     rawComparisonNote: (rawCount, ref) =>
       `A naive stack of MODIS and VIIRS counts ${rawCount}: raw counts mix sensors that see fire differently, so years from different eras are not comparable.${ref ? ` Every month is expressed as ${ref} would have seen it.` : ""}`,
     noCellsInArea: "No cells in this area. Draw a larger area or pick the whole region.",
@@ -412,7 +412,7 @@ export const es: Translations = {
     pickMonthPrompt: "Seleccione un mes en el calendario para ver sus valores.",
     selectedMonth: "Mes seleccionado",
     latestMonthPrompt: "Último mes en rango vs. su valor habitual",
-    harmonizedInRange: (count, units) => `${count} ${units} armonizados en el rango`,
+    harmonizedInRange: (units) => `${units} armonizados en el rango`,
     rawComparisonNote: (rawCount, ref) =>
       `La acumulación directa de MODIS y VIIRS suma ${rawCount}: los conteos brutos mezclan sensores que observan el fuego de forma distinta, por lo que años de distintas eras no son comparables.${ref ? ` Cada mes se expresa como lo habría visto ${ref}.` : ""}`,
     noCellsInArea: "Sin celdas en esta área. Dibuje un área mayor o elija toda la región.",
