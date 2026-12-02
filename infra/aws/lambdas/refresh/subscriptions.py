@@ -6,15 +6,11 @@ once confirmed, with a double opt-in: the person presses Start in the Telegram
 bot or follows the link e-mailed to the address. A pending one expires after a
 day, so a mistyped or malicious address never lingers.
 
-SMS asks for no reply. A phone with signal and no data cannot open a link, and
-the team chose not to make people answer a text: the number typed in the form
-is subscribed at once and gets one welcome text that says so and how to leave
-(STOP). With no town given, the town is the one of the number's area code. The
-price is that a number can be typed by someone else. So a number can only be
-signed up once every few minutes, only so many numbers can be signed up in an
-hour, the cells are always the ones around the town (never ones the form
-picked), and STOP ends it and keeps the number from being signed up again for a
-day: a "stopped" row stays behind to remember it.
+A browser push subscription is born confirmed: the browser's own permission
+prompt is the opt-in, and its endpoint is an unguessable address on a push
+service that only that browser receives. Only endpoints on the known push
+services are taken (see `push.valid_endpoint`), the cells are always the ones
+around the town, and an endpoint holds one subscription at most.
 
 Telegram is the delicate one. The browser cannot know a chat id, and accepting
 one from it would let anybody subscribe somebody else's chat and make the bot
@@ -27,6 +23,7 @@ random values are injected, so every rule is tested without a network.
 
 from __future__ import annotations
 
+import base64
 import hmac
 import re
 import secrets
@@ -36,31 +33,20 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 import h3
+from cryptography.hazmat.primitives.asymmetric import ec
 
-import area_codes
-import sms as sms_channel
+import push
 from alert_text import DEFAULT_LANGUAGE, pick_language
 
-CHANNELS = ("telegram", "email", "sms")
+CHANNELS = ("telegram", "email", "push")
 RESOLUTION = 4
-#: A zone is a cell and its ring (7 cells); this leaves room for a few of them.
 MAX_CELLS = 60
 PENDING_TTL = timedelta(hours=24)
-#: Cells around a town that count as "near it": its own panel of the map (an H3 resolution-4
-#: cell, about 25 km across) and the neighbouring ones, so about 50 km. `fire_alerts` measures
-#: the 50 km from the town itself; these cells are what the map draws.
 PLACE_RING = 1
-#: Least time between two confirmation e-mails to the same address, or two sign-ups of a phone.
-#: (STOP_BLOCK, below, is how long a phone that said STOP cannot be signed up again.)
 RESEND_COOLDOWN = timedelta(minutes=10)
-STOP_BLOCK = timedelta(hours=24)
-# Plain characters only: SES reads "Name <address>" as a display name plus an address,
-# so brackets, quotes and commas must not get through.
 _EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$")
 _CHAT_ID = re.compile(r"^-?\d{1,20}$")
 _ZONE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
-# E.164: a leading + and 8 to 15 digits, the first of them not zero.
-_PHONE = re.compile(r"^\+[1-9]\d{7,14}$")
 
 
 class InvalidSubscription(ValueError):
@@ -79,23 +65,18 @@ class NotFound(LookupError):
 class Subscription:
     id: str
     channel: str
-    #: An e-mail address, or the Telegram chat id once the bot has confirmed it.
     address: str | None
     cells: tuple[str, ...]
     zone_id: str | None
-    status: str  # "pending", "confirmed", or "stopped" (a phone that said STOP)
-    #: Secret of the confirmation and unsubscribe links of an e-mail subscription.
+    status: str
     token: str
     created_at: str
     expires_at: str | None
     confirmed_at: str | None = None
-    #: What the notifier told this subscriber in the current window.
     memory: dict | None = None
-    #: "es" or "en": the language of every message this person gets.
     language: str = DEFAULT_LANGUAGE
-    #: The town the person asked alerts about: {name, region, country, lat, lng}. Alerts are
-    #: then about fires near it, and the cells are the ones around it.
     place: dict | None = None
+    keys: dict | None = None
 
     def to_dict(self) -> dict:
         return {**self.__dict__, "cells": list(self.cells)}
@@ -144,10 +125,29 @@ def _same(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
 
-def normalize_phone(raw: str | None) -> str | None:
-    """E.164, or None. Spaces, dots, dashes and brackets are ignored."""
-    text = re.sub(r"[\s().-]", "", raw or "")
-    return text if _PHONE.match(text) else None
+def _valid_keys(keys: object) -> dict:
+    """The browser's p256dh (an uncompressed P-256 point) and auth secret (16 bytes)."""
+    if not isinstance(keys, Mapping):
+        raise InvalidSubscription("a push subscription needs its p256dh and auth keys")
+    p256dh, auth = keys.get("p256dh"), keys.get("auth")
+    try:
+        point = _unb64(p256dh)
+        secret = _unb64(auth)
+    except (TypeError, ValueError):
+        raise InvalidSubscription("the push keys are not valid") from None
+    if len(point) != 65 or point[0] != 4 or len(secret) != 16:
+        raise InvalidSubscription("the push keys are not valid")
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), point)
+    except ValueError:
+        raise InvalidSubscription("the push keys are not valid") from None
+    return {"p256dh": p256dh, "auth": auth}
+
+
+def _unb64(value: object) -> bytes:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}=*", value):
+        raise ValueError("not base64url")
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
 class Subscriptions:
@@ -164,10 +164,7 @@ class Subscriptions:
         self._now = now
         self._make_id = make_id
         self._make_token = make_token
-        #: West, south, east, north of the monitored area; cells outside it get no alerts.
         self.area = area
-
-    # ---------- creating ----------
 
     def create(
         self,
@@ -177,24 +174,17 @@ class Subscriptions:
         zone_id: str | None = None,
         language: str | None = None,
         place: Mapping | None = None,
+        keys: Mapping | None = None,
     ) -> Subscription:
         if channel not in CHANNELS:
-            raise InvalidSubscription("channel must be telegram, email or sms")
-        if channel == "sms":
-            address = normalize_phone(address)
-            if address is None:
-                raise InvalidSubscription(
-                    "a phone number in international form is needed, like +5493624000000"
-                )
+            raise InvalidSubscription("channel must be push, telegram or email")
+        clean_keys = None
+        if channel == "push":
+            if not isinstance(address, str) or not push.valid_endpoint(address):
+                raise InvalidSubscription("the push endpoint is not on a known push service")
             if place is None:
-                # No town came with the number: the one of its area code stands in for it.
-                place = area_codes.town_of(address)
-                if place is None:
-                    raise InvalidSubscription(
-                        "name a town: this number's area code does not tell which one"
-                    )
-            # Always the cells around the town: whoever typed the number does not get to
-            # point somebody else's phone at cells of their choosing.
+                raise InvalidSubscription("choose a town for the alerts")
+            clean_keys = _valid_keys(keys)
             cells = ()
         clean_place = self._valid_place(place) if place is not None else None
         if clean_place and not cells:
@@ -206,20 +196,15 @@ class Subscriptions:
             address = (address or "").strip().lower()
             if len(address) > 254 or not _EMAIL.match(address):
                 raise InvalidSubscription("a valid e-mail address is needed")
-            # A new request for the same address replaces its older pending ones, but not
-            # within minutes of the last: nobody may use this to flood a mailbox.
             self._replace_pending("email", address)
-        elif channel == "sms":
-            assert address is not None  # checked above
-            # Each sign-up sends a billed text to a phone nobody proved to own.
-            self._pause_phone(address)
+        elif channel == "push":
+            self._replace_endpoint(address)
         else:
-            address = None  # set by the bot, never by the browser
+            address = None
 
         now = self._now()
         stamp = now.isoformat(timespec="seconds")
-        # An SMS sign-up asks for no reply, so it counts from the start.
-        confirmed = channel == "sms"
+        confirmed = channel == "push"
         subscription = Subscription(
             id=self._make_id(),
             channel=channel,
@@ -233,41 +218,25 @@ class Subscriptions:
             created_at=stamp,
             expires_at=None if confirmed else (now + PENDING_TTL).isoformat(timespec="seconds"),
             confirmed_at=stamp if confirmed else None,
+            keys=clean_keys,
         )
         self.store.put(subscription)
         return subscription
 
-    def replace_older(self, kept: Subscription) -> None:
-        """An SMS sign-up whose welcome text left replaces what that number had before.
-
-        Not done on creating it: if the text fails the new one is dropped, and the
-        person must still have the subscription they had.
-        """
-        for other in self.store.all():
-            same = other.channel == "sms" and other.address == kept.address
-            if same and other.id != kept.id:
-                self.store.delete(other.id)
-
-    def recent_sms_sign_ups(self, window: timedelta) -> int:
-        """How many SMS sign-ups were made in the last `window`: each one sent a text."""
+    def recent_push_sign_ups(self, window: timedelta) -> int:
+        """How many push subscriptions were created in the last `window`."""
         now = self._now()
         return sum(
             1
             for sub in self.store.all()
-            if sub.channel == "sms"
-            and sub.status != "stopped"
-            and now - datetime.fromisoformat(sub.created_at) < window
+            if sub.channel == "push" and now - datetime.fromisoformat(sub.created_at) < window
         )
 
-    def _pause_phone(self, phone: str) -> None:
-        """No sign-up of a phone signed up minutes ago, or that said STOP within the day."""
-        now = self._now()
+    def _replace_endpoint(self, endpoint: str) -> None:
+        """A browser that subscribes again replaces what its endpoint had."""
         for old in self.store.all():
-            if old.channel != "sms" or old.address != phone:
-                continue
-            wait = STOP_BLOCK if old.status == "stopped" else RESEND_COOLDOWN
-            if now - datetime.fromisoformat(old.created_at) < wait:
-                raise Cooldown
+            if old.channel == "push" and old.address == endpoint:
+                self.store.delete(old.id)
 
     def _replace_pending(self, channel: str, address: str) -> None:
         """A new request for the same address replaces an older pending one, after a pause."""
@@ -338,8 +307,6 @@ class Subscriptions:
                 pass
         return cleaned
 
-    # ---------- confirming ----------
-
     def _live(self, subscription_id: str) -> Subscription | None:
         found = self.store.get(subscription_id)
         if found is None:
@@ -358,60 +325,6 @@ class Subscriptions:
         if found.status == "confirmed":
             return found
         return self._confirm(found)
-
-    def answer_sms(self, address: str, body: str) -> tuple[str, str]:
-        """What a reply from this phone means, and the language to answer in.
-
-        STOP removes every SMS subscription of the number that replied. Nothing
-        else changes anything, since a sign-up needs no reply: the answer only
-        says whether the number is subscribed. The result is one of already,
-        stopped, unknown or ignored.
-        """
-        phone = normalize_phone(address)
-        if phone is None:
-            return "ignored", DEFAULT_LANGUAGE
-        language = self._sms_language(phone)
-        if sms_channel.is_stop(body):
-            return ("stopped" if self._drop_phone(phone) else "unknown"), language
-        subscribed = any(
-            sub.channel == "sms" and sub.address == phone and sub.status == "confirmed"
-            for sub in self.store.all()
-        )
-        return ("already" if subscribed else "unknown"), language
-
-    def _sms_language(self, phone: str) -> str:
-        found = [
-            sub for sub in self.store.all() if sub.channel == "sms" and sub.address == phone
-        ]
-        if not found:
-            return DEFAULT_LANGUAGE
-        return max(found, key=lambda item: item.created_at).language
-
-    def _drop_phone(self, phone: str) -> int:
-        """STOP: the number's subscriptions go, and one "stopped" row remembers it asked.
-
-        Without that row, whoever typed the number could type it again a moment later.
-        """
-        rows = [sub for sub in self.store.all() if sub.channel == "sms" and sub.address == phone]
-        live = [sub for sub in rows if sub.status != "stopped"]
-        if not live:
-            return 0
-        for sub in rows:
-            self.store.delete(sub.id)
-        last = max(live, key=lambda item: item.created_at)
-        self.store.put(
-            replace(
-                last,
-                id=self._make_id(),
-                token=self._make_token(),
-                status="stopped",
-                created_at=self._now().isoformat(timespec="seconds"),
-                expires_at=None,
-                confirmed_at=None,
-                memory=None,
-            )
-        )
-        return len(live)
 
     def _confirm(self, found: Subscription) -> Subscription:
         confirmed = replace(
@@ -442,12 +355,10 @@ class Subscriptions:
         if found is None or found.channel != "telegram":
             return None
         if found.status == "confirmed":
-            # Pressing the same link again is fine; another chat taking it is not.
             return found if found.address == chat else None
         confirmed = replace(
             found,
             address=chat,
-            # The app of the person who pressed Start says their language better than the site did.
             language=pick_language(language) if language else found.language,
             status="confirmed",
             confirmed_at=self._now().isoformat(timespec="seconds"),
@@ -473,8 +384,6 @@ class Subscriptions:
         assert confirmed is not None
         return confirmed
 
-    # ---------- leaving ----------
-
     def unsubscribe(self, subscription_id: str, token: str) -> bool:
         found = self.store.get(subscription_id)
         if found is None or not _same(found.token, token or ""):
@@ -489,8 +398,6 @@ class Subscriptions:
         for subscription in gone:
             self.store.delete(subscription.id)
         return len(gone)
-
-    # ---------- reading ----------
 
     def confirmed(self) -> list[Subscription]:
         return [s for s in self.store.all() if s.status == "confirmed" and s.address]

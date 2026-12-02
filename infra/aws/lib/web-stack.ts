@@ -17,6 +17,7 @@ import {
   REFRESH_CODE_EXCLUDE,
   REFRESH_LAMBDA_DIR,
   SUBSCRIPTION_PARAMETERS,
+  PUSH_PARAMETERS,
   grantParameters,
   grantFireCheck,
   grantSubscriptionsTable,
@@ -27,26 +28,15 @@ export const API_LAMBDA_DIR = path.join(here, "..", "lambdas", "api");
 
 export interface WebStackProps extends StackProps {
   readonly dataBucket: s3.IBucket;
-  /** Concurrency reserved for the API function; 0 leaves it unreserved. */
   readonly apiReservedConcurrency: number;
-  /** Where alert subscriptions are stored. */
   readonly subscriptionsTable: dynamodb.ITable;
-  /** FIRMS area as "west,south,east,north": cells outside it cannot be subscribed. */
   readonly firmsArea: string;
-  /** Public URL of the web app; the e-mail links point at it. */
   readonly webUrl: string;
-  /** Verified SES identity the confirmation e-mails come from; none, no e-mail. */
   readonly alertEmailIdentity?: string;
-  /** Custom domain (Cloudflare points it at CloudFront). */
   readonly domainName?: string;
-  /** ACM certificate in us-east-1 covering domainName (a CloudFront requirement). */
   readonly certificateArn?: string;
 }
 
-// Client-side routes have no file extension: hand them the app shell. A
-// CloudFront Function (not Lambda@Edge, which the free plan excludes) does it
-// on the static behavior only, so API 404s are never rewritten into HTML the
-// way distribution-wide error responses would.
 const SPA_REWRITE = `
 function handler(event) {
   var request = event.request;
@@ -58,17 +48,6 @@ function handler(event) {
 }
 `;
 
-/**
- * Everything the browser talks to, on one CloudFront distribution:
- *
- * - `/*`     the static app, from a private bucket through Origin Access Control;
- * - `/api/*` the API Lambda through its function URL, also behind OAC, so the
- *   URL (auth type AWS_IAM) rejects anything CloudFront did not sign;
- * - `/api/alerts/*` the alert subscriptions Lambda, the same way.
- *
- * Function URLs and CloudFront replace API Gateway: both fall under the
- * always-free allowances, and one origin for app and API removes CORS.
- */
 export class WebStack extends Stack {
   readonly bucket: s3.Bucket;
   readonly distribution: cloudfront.Distribution;
@@ -79,8 +58,6 @@ export class WebStack extends Stack {
   constructor(scope: Construct, id: string, props: WebStackProps) {
     super(scope, id, props);
 
-    // Retained like the data bucket: an auto-delete custom resource would add
-    // a Lambda of its own just to empty a bucket CI refills on every deploy.
     this.bucket = new s3.Bucket(this, "WebBucket", {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
@@ -114,12 +91,9 @@ export class WebStack extends Stack {
       comment: "aeros web and API",
       defaultRootObject: "index.html",
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
-      // The cheaper classes leave out South America, where the audience is;
-      // the always-free transfer allowance covers every edge location.
       priceClass: cloudfront.PriceClass.PRICE_CLASS_ALL,
       domainNames: props.domainName ? [props.domainName] : undefined,
       certificate,
-      // Only settable with a custom certificate; the *.cloudfront.net one is fixed.
       minimumProtocolVersion: certificate
         ? cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021
         : undefined,
@@ -142,7 +116,6 @@ export class WebStack extends Stack {
         ],
       },
       additionalBehaviors: {
-        // The early warning changes once a day: let the edge answer it.
         "/api/early-warning": {
           origin: apiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
@@ -158,8 +131,6 @@ export class WebStack extends Stack {
           responseHeadersPolicy: headers,
           compress: true,
         },
-        // The GOES layer changes every 10 minutes: a two-minute edge cache
-        // keeps a burst of visitors from turning into a burst of invocations.
         "/api/active-fires": {
           origin: apiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
@@ -175,9 +146,6 @@ export class WebStack extends Stack {
           responseHeadersPolicy: headers,
           compress: true,
         },
-        // Sign-ups, confirmations and unsubscribes: never cached, and the query
-        // string (the e-mail token) and viewer headers reach the function. Listed
-        // before /api/* because CloudFront takes the first pattern that matches.
         "/api/alerts/*": {
           origin: alertsOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
@@ -186,9 +154,6 @@ export class WebStack extends Stack {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: headers,
         },
-        // Queries depend on the body, so nothing is cached. Viewer headers go
-        // through: POSTs carry x-amz-content-sha256, which CloudFront needs to
-        // sign the request for Lambda.
         "/api/*": {
           origin: apiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
@@ -216,15 +181,11 @@ export class WebStack extends Stack {
       runtime: lambda.Runtime.PYTHON_3_12,
       architecture: lambda.Architecture.ARM_64,
       handler: "aeros_api.handler.handler",
-      // Allow-list: only the package reaches the function, never tests or caches.
       code: lambda.Code.fromAsset(API_LAMBDA_DIR, {
         exclude: ["*", ".*", "!aeros_api", "!aeros_api/*.py"],
       }),
       layers: [this.layer],
-      // 512 MB keeps a busy month inside the always-free GB-seconds; DuckDB
-      // gets 60 % of it and spills to /tmp beyond that.
       memorySize: 512,
-      // CloudFront waits 30 s for the origin; answer, or fail, before that.
       timeout: Duration.seconds(25),
       reservedConcurrentExecutions: props.apiReservedConcurrency || undefined,
       logGroup,
@@ -245,12 +206,6 @@ export class WebStack extends Stack {
     return fn;
   }
 
-  /**
-   * Alert subscriptions API. It reuses the refresh code directory (the rules
-   * live next to the notifier that uses them) and the same layer, and gets
-   * only what it does: the table, the sender and bot-name parameters, and
-   * sending from the one SES identity.
-   */
   private alertsFunction(props: WebStackProps): lambda.Function {
     const logGroup = new logs.LogGroup(this, "AlertsHandlerLogs", {
       retention: logs.RetentionDays.ONE_WEEK,
@@ -273,12 +228,7 @@ export class WebStack extends Stack {
         ALERT_EMAIL_FROM_PARAMETER: ALERT_PARAMETERS.emailFrom,
         ALERT_RESEND_KEY_PARAMETER: ALERT_PARAMETERS.resendKey,
         ALERT_TELEGRAM_BOT_PARAMETER: SUBSCRIPTION_PARAMETERS.telegramBot,
-        TWILIO_ACCOUNT_SID_PARAMETER: ALERT_PARAMETERS.twilioAccountSid,
-        TWILIO_AUTH_TOKEN_PARAMETER: ALERT_PARAMETERS.twilioAuthToken,
-        TWILIO_FROM_PARAMETER: ALERT_PARAMETERS.twilioFrom,
-        HTTPSMS_API_KEY_PARAMETER: ALERT_PARAMETERS.httpsmsApiKey,
-        HTTPSMS_FROM_PARAMETER: ALERT_PARAMETERS.httpsmsFrom,
-        // GET /api/alerts/fire-check reads what the satellites saw around a reported point.
+        VAPID_PUBLIC_KEY_PARAMETER: PUSH_PARAMETERS.vapidPublicKey,
         DATA_BUCKET: props.dataBucket.bucketName,
         GOES_LATEST_KEY: DATA_LAYOUT.goesLatestKey,
         RAW_PREFIX: DATA_LAYOUT.rawFirmsPrefix,
@@ -289,11 +239,7 @@ export class WebStack extends Stack {
     grantParameters(this, fn, [
       ALERT_PARAMETERS.emailFrom,
       ALERT_PARAMETERS.resendKey,
-      ALERT_PARAMETERS.twilioAccountSid,
-      ALERT_PARAMETERS.twilioAuthToken,
-      ALERT_PARAMETERS.twilioFrom,
-      ALERT_PARAMETERS.httpsmsApiKey,
-      ALERT_PARAMETERS.httpsmsFrom,
+      PUSH_PARAMETERS.vapidPublicKey,
       SUBSCRIPTION_PARAMETERS.telegramBot,
     ]);
     if (props.alertEmailIdentity) {
@@ -318,8 +264,6 @@ export class WebStack extends Stack {
       comment: "aeros web security headers",
       securityHeadersBehavior: {
         contentSecurityPolicy: {
-          // img-src and connect-src stay open to https: for map tiles; the
-          // API is same-origin now, scripts never leave 'self'.
           contentSecurityPolicy: [
             "default-src 'self'",
             "script-src 'self' 'wasm-unsafe-eval'",

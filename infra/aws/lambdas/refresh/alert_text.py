@@ -28,9 +28,19 @@ LANGUAGES = ("es", "en")
 DEFAULT_LANGUAGE = "es"
 
 _MONTHS = (
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-)  # fmt: skip
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
 _COMPASS = ("norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste")
 
 
@@ -43,9 +53,6 @@ def pick_language(code: object) -> str:
 def telegram_stop(language: str) -> str:
     """What a Telegram subscriber reads in place of an unsubscribe link: the bot answers /stop."""
     return "send /stop in this chat" if language == "en" else "envíe /stop en este chat"
-
-
-# ---------- small pieces of Spanish ----------
 
 
 def _number(value: float, decimals: int = 0) -> str:
@@ -147,9 +154,6 @@ def venue_text(language: str, name: str) -> tuple[str, str]:
     if language == "en":
         return "Area with a lot of fire (approximate)", f"{name} · within about 20 km"
     return "Zona con mucho fuego (aproximada)", f"{name} · dentro de unos 20 km"
-
-
-# ---------- a possible fire, as GOES-19 sees it ----------
 
 
 def _minutes_ago(last_seen: str, now: datetime, language: str) -> str:
@@ -301,7 +305,6 @@ def _format_es(
     for entry in match.flagged[:max_places]:
         lat, lng = targeting.place_of(entry)
         name = sector_of.get(entry["cell"], "Gran Chaco")
-        # With a pin or a link the reader sees the place on a map: no coordinates to decipher.
         if distances and entry["cell"] in distances:
             where = f", {_offset(*distances[entry['cell']])}"
         elif pins or map_links:
@@ -426,4 +429,22 @@ def fire_sms(language: str, where: str = "") -> str:
     return (
         "Aeros: posible incendio cerca. GOES-19 ve calor; puede ser quema controlada. "
         "Responda STOP para salir."
+    )
+
+
+def fire_push(language: str, where: str) -> tuple[str, str]:
+    """Title and body of a notification: it opens the alerts page, so no link is needed."""
+    place = where.strip()[:80]
+    if language == "en":
+        where_text = f" near {place}" if place else " near your area"
+        return (
+            "Possible fire nearby",
+            f"The GOES-19 satellite sees heat{where_text}. It may be a controlled burn. "
+            "Open to see it on the map.",
+        )
+    where_text = f" cerca de {place}" if place else " cerca de su zona"
+    return (
+        "Posible incendio cerca",
+        f"El satélite GOES-19 ve calor{where_text}. Puede ser una quema controlada. "
+        "Abra para verlo en el mapa.",
     )

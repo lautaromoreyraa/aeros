@@ -252,6 +252,28 @@ export interface Translations {
     telegramNotConnected: string;
     emailConfirmTitle: string;
     emailConfirmBody: (place: string) => string;
+    pushLabel: string;
+    pushHint: string;
+    pushIosInstall: string;
+    pushUnsupported: string;
+    pushDenied: string;
+    pushDoneTitle: string;
+    pushDoneBody: (place: string) => string;
+    inboxLink: string;
+  };
+  inbox: {
+    title: string;
+    intro: string;
+    empty: string;
+    back: string;
+    turnOff: string;
+    turnOn: string;
+    on: string;
+    off: string;
+    emptyOff: string;
+    turnedOff: string;
+    turnOffFailed: string;
+    unread: string;
   };
   mapControls: {
     resetView: string;

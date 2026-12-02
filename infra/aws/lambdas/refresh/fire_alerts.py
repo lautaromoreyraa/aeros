@@ -38,15 +38,12 @@ from subscriptions import Subscription, Subscriptions
 logger = logging.getLogger()
 
 DEFAULT_FIRE_RADIUS_KM = 50.0
-#: Proximity radius in km for localized alerts; defaults to 50 km.
 FIRE_RADIUS_KM = DEFAULT_FIRE_RADIUS_KM
 QUIET_HOURS = 12
-#: Fires listed in one message; the rest are counted.
+PUSH_REFUSALS = "push_refusals"
 FIRES_SHOWN = 3
 
-#: (subscription, subject, text)
 Sender = Callable[[Subscription, str, str], None]
-#: (subscription, lat, lng, title, address): one map pin after the message.
 PinSender = Callable[[Subscription, float, float, str, str], None]
 
 
@@ -141,9 +138,8 @@ def notify(
         )
         lat, lng = targeting.place_of(near[0])
         nearest = targeting.offset_from(subscriber, near[0])
-        if subscriber.channel == "sms":
-            # The long message carries a map link the phone cannot open.
-            subject, text = "", alert_text.fire_sms(subscriber.language, nearest[2])
+        if subscriber.channel == "push":
+            subject, text = alert_text.fire_push(subscriber.language, nearest[2])
         else:
             subject, text = alert_text.fire_message(
                 [(entry, targeting.offset_from(subscriber, entry)) for entry in near],
@@ -160,16 +156,15 @@ def notify(
         try:
             sender(subscriber, subject, text)
         except Exception as exc:
-            # Only the class: an error from Telegram can hold the bot token in its URL.
             logger.error("a fire alert could not be delivered: %s", type(exc).__name__)
             summary["failed"] += 1
             continue
         memory = dict(subscriber.memory or {})
+        memory.pop(PUSH_REFUSALS, None)
         memory["fire_told_at"] = when.astimezone(UTC).isoformat(timespec="seconds")
         subscriptions.remember(subscriber.id, memory)
         summary["sent"] += 1
         if pin_sender is not None:
-            # Only the nearest fire gets a pin: several pins are a puzzle on a phone.
             title, address = alert_text.fire_pin_text(subscriber.language, nearest)
             try:
                 pin_sender(subscriber, lat, lng, title, address)
