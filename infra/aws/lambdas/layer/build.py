@@ -25,6 +25,8 @@ EXTENSION_URL = "https://extensions.duckdb.org/v{version}/linux_arm64/httpfs.duc
 CROSS_FLAGS = [
     "--platform",
     "manylinux_2_28_aarch64",
+    "--platform",
+    "manylinux2014_aarch64",
     "--implementation",
     "cp",
     "--python-version",
@@ -64,7 +66,6 @@ def main(argv: list[str]) -> int:
     target = out / "duckdb" / "httpfs.duckdb_extension"
     target.parent.mkdir(parents=True, exist_ok=True)
     url = EXTENSION_URL.format(version=duckdb_version(requirements))
-    # The extension host turns away urllib's default User-Agent.
     request = urllib.request.Request(url, headers={"User-Agent": "aeros-layer-build"})
     with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 (fixed https URL)
         target.write_bytes(gzip.decompress(response.read()))

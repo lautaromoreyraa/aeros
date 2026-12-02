@@ -28,17 +28,22 @@ def spanish(m=ONE, report=REPORT, **kwargs):
     return t.format_message(m, report, "es", **kwargs)
 
 
-# ---------- which language ----------
-
-
 @pytest.mark.parametrize(
     ("code", "language"),
     [
-        ("es", "es"), ("es-AR", "es"), ("es_PY", "es"), ("gn", "es"), ("pt-BR", "es"),
-        ("en", "en"), ("en-US", "en"), ("EN-gb", "en"),
-        (None, "es"), ("", "es"), (5, "es"),
+        ("es", "es"),
+        ("es-AR", "es"),
+        ("es_PY", "es"),
+        ("gn", "es"),
+        ("pt-BR", "es"),
+        ("en", "en"),
+        ("en-US", "en"),
+        ("EN-gb", "en"),
+        (None, "es"),
+        ("", "es"),
+        (5, "es"),
     ],
-)  # fmt: skip
+)
 def test_the_language_is_spanish_unless_the_person_asks_for_english(code, language):
     assert t.pick_language(code) == language
 
@@ -52,9 +57,6 @@ def test_english_is_the_message_the_interface_previews():
     subject, text = t.format_message(ONE, REPORT, "en")
     assert subject == "Early warning: 1 area near you well above normal"
     assert "Window: Nov 8 – Nov 14" in text
-
-
-# ---------- the Spanish message ----------
 
 
 def test_the_message_says_where_how_much_and_what_to_do():
@@ -78,7 +80,7 @@ def test_it_is_honest_that_this_is_an_early_warning_and_never_gives_a_phone_numb
     assert "satélites de la NASA" in text
     import re
 
-    assert not re.search(r"\b(?:100|103|132|119|193|911)\b", text)  # no emergency numbers
+    assert not re.search(r"\b(?:100|103|132|119|193|911)\b", text)
 
 
 def test_it_avoids_the_words_only_analysts_use():
@@ -89,11 +91,11 @@ def test_it_avoids_the_words_only_analysts_use():
     lowered = text.lower()
     for jargon in ("hotspot", "hot-dry-windy", "ratio", "percentil", "h3", "p-valor", "p_value"):
         assert jargon not in lowered
-    assert " usted" in lowered or "su zona" in lowered  # it speaks to the reader with respect
+    assert " usted" in lowered or "su zona" in lowered
 
 
 def test_the_wind_is_a_direction_and_a_strength_in_words():
-    _, text = spanish(wind=targeting.Wind(10.0, 0.0))  # 36 km/h toward the east
+    _, text = spanish(wind=targeting.Wind(10.0, 0.0))
     assert "El viento sopla hacia el este (fuerte, 36 km/h)" in text
     assert "el humo y el fuego pueden avanzar en esa dirección" in text
     for u, v, word in [(2.0, 0.0, "flojo"), (6.0, 0.0, "moderado"), (20.0, 0.0, "muy fuerte")]:
@@ -166,3 +168,35 @@ def test_missing_days_are_said_and_are_not_a_quiet_day():
 def test_the_sector_name_comes_from_the_dashboard_when_there_is_one():
     _, text = spanish(sector_of={ORIGIN: "Chaco Boreal"})
     assert "• Chaco Boreal (cerca de" in text
+
+
+def test_a_spanish_push_says_a_possible_fire_near_the_town_seen_by_goes_19():
+    title, body = t.fire_push("es", "Resistencia")
+    assert title == "Posible incendio cerca"
+    assert "Resistencia" in body and "GOES-19" in body and "satélite" in body
+
+
+def test_an_english_push_says_a_possible_fire_near_the_town_seen_by_goes_19():
+    title, body = t.fire_push("en", "Resistencia")
+    assert title == "Possible fire nearby"
+    assert "Resistencia" in body and "GOES-19" in body and "satellite" in body
+
+
+def test_a_push_in_an_unknown_language_is_in_spanish():
+    assert t.fire_push("pt", "Resistencia") == t.fire_push("es", "Resistencia")
+
+
+@pytest.mark.parametrize("language", ["es", "en"])
+@pytest.mark.parametrize(
+    "where",
+    [
+        "",
+        "Charata",
+        "x" * 80,
+        "Presidencia Roque Sáenz Peña, Chaco, Argentina, cerca del río Bermejo",
+    ],
+)
+def test_a_push_body_fits_in_180_characters_for_any_town_up_to_80(language, where):
+    assert len(where) <= 80
+    title, body = t.fire_push(language, where)
+    assert title and body and len(body) <= 180

@@ -1,5 +1,3 @@
-/* The front page is always dark: a night view of the planet that fades to
-   black, then the ground seen from orbit. */
 .landing {
   --void: #000;
   --ash: #eee8df;
@@ -67,7 +65,6 @@
   text-decoration: none;
 }
 
-/* Telegram's own blue, so the channel is recognised before the label is read. */
 .landing__cta--telegram {
   border-color: #229ed9;
   background: #229ed9;
@@ -103,7 +100,6 @@
   text-wrap: balance;
 }
 
-/* ---------- Hero ---------- */
 
 .hero {
   position: relative;
@@ -125,10 +121,6 @@
   background: radial-gradient(circle at 62% 45%, #142030 0%, var(--void) 62%);
 }
 
-/* Transparent over the planet, black where the page continues: the hero
-   hands over to the map below without a seam. The fade starts low, so the
-   fires in the south of the disc stay clear of it; the copy reads against
-   the night side and a darkening from the left. */
 .hero__veil {
   position: absolute;
   inset: 0;
@@ -154,7 +146,6 @@
   font-family: var(--font-display);
 }
 
-/* The product name is the largest thing on the page, set wide like a mark. */
 .hero__name {
   font-stretch: 125%;
   font-weight: 800;
@@ -201,13 +192,6 @@
   color: #fff;
 }
 
-/* Waterfall entry, cued by the scene: the moment the satellite's scan lights
-   the fires, the words whip in from below, each starting as the one before
-   settles. Opacity is binary, the travel decelerates hard, heavy words travel
-   further than light ones, and the gaps shrink towards the end. */
-/* Transforms need a box, and each lede sentence is its own row: two inline
-   boxes on a phone leave a word stranded on a line of its own. Balanced
-   wrapping keeps the last word of a sentence from standing alone too. */
 .hero__lede .wf {
   display: block;
   text-wrap: balance;
@@ -243,7 +227,6 @@
   }
 }
 
-/* ---------- The record on satellite imagery ---------- */
 
 .record {
   position: relative;
@@ -258,7 +241,6 @@
   background: var(--void);
 }
 
-/* Continues the hero's black at the top edge. */
 .record::before {
   content: "";
   position: absolute;
@@ -309,7 +291,6 @@
   color: var(--smoke);
 }
 
-/* ---------- The message an alert sends ---------- */
 
 .warn {
   position: relative;
@@ -490,7 +471,6 @@
   color: #5d6167;
 }
 
-/* ---------- Sign-up ---------- */
 
 .alerts {
   position: relative;
@@ -596,15 +576,14 @@
   accent-color: var(--ash);
 }
 
-/* Each channel shows its own colour once chosen. */
 .signup__channel--telegram:has(input:checked) {
   border-color: #229ed9;
   background: rgb(34 158 217 / 0.16);
 }
 
-.signup__channel--sms:has(input:checked) {
-  border-color: #e6c35c;
-  background: rgb(230 195 92 / 0.16);
+.signup__channel--push:has(input:checked) {
+  border-color: var(--color-accent);
+  background: rgb(251 182 26 / 0.14);
 }
 
 .signup__channel--email:has(input:checked) {
@@ -634,7 +613,6 @@
   font-size: var(--text-xl);
 }
 
-/* ---------- End ---------- */
 
 .landing__end {
   position: relative;

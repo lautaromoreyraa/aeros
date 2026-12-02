@@ -5,7 +5,6 @@ import { type AerosStacks, buildAeros } from "../lib/aeros-app.js";
 import { loadConfig } from "../lib/config.js";
 
 const ACCOUNT = "111111111111";
-// Not us-east-1 on purpose: nothing may assume the Region.
 const REGION = "sa-east-1";
 
 const CONTEXT = {
@@ -17,7 +16,6 @@ const CONTEXT = {
   "aeros:createGithubOidcProvider": true,
   "aeros:webUrl": "https://aeros.example.org",
   "aeros:alertRegionName": "Test region",
-  // Synthesize without building the Python layer (pip, network).
   "aws:cdk:bundling-stacks": [],
 };
 
@@ -26,7 +24,6 @@ function build(extra: Record<string, unknown> = {}): AerosStacks {
   return buildAeros(app, ACCOUNT);
 }
 
-/** Every IAM statement of a template, flattened. */
 function statements(template: Template): Array<Record<string, unknown>> {
   return Object.values(template.findResources("AWS::IAM::Policy")).flatMap(
     (policy) => (policy as any).Properties.PolicyDocument.Statement,
@@ -93,14 +90,10 @@ describe("AWS Free plan", () => {
         expect(r.Properties.MemorySize ?? 128, id).toBeLessThanOrEqual(512);
       }
     }
-    // API, alert subscriptions, daily refresh, GOES watch, Telegram webhook
-    // and the SMS webhook: no custom-resource functions.
-    expect(count).toBe(6);
+    expect(count).toBe(5);
   });
 
   it("reserves no concurrency by default, because a new account cannot", () => {
-    // Lambda always keeps 100 executions unreserved and a new account's quota
-    // starts at 10: any reservation makes the deploy fail there.
     for (const [, template] of all) {
       for (const fn of Object.values(template.findResources("AWS::Lambda::Function"))) {
         expect((fn as any).Properties.ReservedConcurrentExecutions).toBeUndefined();
@@ -132,7 +125,7 @@ describe("AWS Free plan", () => {
         expect(r.Properties.RetentionInDays, id).toBe(7);
       }
     }
-    expect(count).toBe(6);
+    expect(count).toBe(5);
   });
 
   it("puts every stack in the context Region and never names us-east-1", () => {
@@ -229,7 +222,6 @@ describe("web and API", () => {
     const permissions = Object.values(web.findResources("AWS::Lambda::Permission")).map(
       (p) => (p as any).Properties,
     );
-    // Two IAM function URLs (API and alerts), each with both permissions.
     expect(permissions.map((p) => p.Action).sort()).toEqual([
       "lambda:InvokeFunction",
       "lambda:InvokeFunction",
@@ -254,8 +246,8 @@ describe("web and API", () => {
     ]);
     const api = behaviors[3];
     expect(api.AllowedMethods).toContain("POST");
-    expect(api.CachePolicyId).toBe("4135ea2d-6df8-44a3-9df3-4b5a84be39ad"); // CachingDisabled
-    expect(api.OriginRequestPolicyId).toBe("b689b0a8-53d0-40ab-baf2-68738e2966ac"); // AllViewerExceptHostHeader
+    expect(api.CachePolicyId).toBe("4135ea2d-6df8-44a3-9df3-4b5a84be39ad");
+    expect(api.OriginRequestPolicyId).toBe("b689b0a8-53d0-40ab-baf2-68738e2966ac");
     expect(behaviors[0].AllowedMethods).toEqual(["GET", "HEAD"]);
     expect(behaviors[1].AllowedMethods).toEqual(["GET", "HEAD"]);
   });
@@ -395,7 +387,6 @@ describe("FIRMS refresh and early warning", () => {
         }),
       },
     });
-    // The daily refresh and the GOES watch read the five; the webhook reads its own two.
     const alertReads = statements(refresh).filter((s) =>
       JSON.stringify(s.Resource).includes("parameter/aeros/alerts/email-to"),
     );

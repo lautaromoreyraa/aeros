@@ -45,7 +45,7 @@ Communities and volunteer brigades operating in wildfire corridors experience un
 
 | Channel | Format | Best Used For | Sample Message |
 |---|---|---|---|
-| **SMS** | 160-character plain text | Rural zones, remote pastures, zero-data cellular coverage | `AEROS ALERT: Fire risk rising near your area. Check updates.` |
+| **Browser notification** | Short push notification that opens the alerts page, where every alert stays on the device | Anyone with a phone or computer, in any country, with no account, number or address | `Posible incendio cerca · El satélite GOES-19 ve calor cerca de Resistencia. Puede ser una quema controlada. Abra para verlo en el mapa.` |
 | **Telegram** | Interactive rich card with coordinates & risk level | Active volunteer firefighters and mobile crews with messaging apps | `AEROS Early Warning · Area: Corrientes · Risk: High · Wind-driven spread likely in the next hours. Review hotspots and prepare response.` |
 | **Email** | Structured briefing with weather and tactical guidance | Civil defense coordinators, municipality leaders, and land managers | `AEROS early warning — elevated fire risk · Elevated fire risk detected in Corrientes. Wind-driven spread is likely in the next hours. Review hotspots and prepare response.` |
 
