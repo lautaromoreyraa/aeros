@@ -64,6 +64,31 @@ export function rollupCells(cells: ReadonlySet<string> | null, resolution: numbe
   return rolled;
 }
 
+export const LAND_SHARE = 0.6;
+const landCache = new Map<string, boolean>();
+
+export function landShare(cell: string): number {
+  const [lat, lng] = cellToLatLng(cell);
+  const boundary = cellToBoundary(cell);
+  const samples: [number, number][] = [[lat, lng]];
+  for (const [vertexLat, vertexLng] of boundary) {
+    const vertexLon = Math.abs(vertexLng - lng) > 180 ? vertexLng - 360 * Math.sign(vertexLng - lng) : vertexLng;
+    samples.push([lat + (vertexLat - lat) * 0.9, lng + (vertexLon - lng) * 0.9]);
+    samples.push([lat + (vertexLat - lat) * 0.5, lng + (vertexLon - lng) * 0.5]);
+  }
+  return samples.filter(([sampleLat, sampleLng]) => isLand(sampleLat, sampleLng)).length / samples.length;
+}
+
+export function mostlyLand(cell: string): boolean {
+  let land = landCache.get(cell);
+  if (land === undefined) {
+    land = landShare(cell) >= LAND_SHARE;
+    if (landCache.size > 50000) landCache.clear();
+    landCache.set(cell, land);
+  }
+  return land;
+}
+
 export function rollupStrongest<T extends { cell: string }>(
   items: readonly T[],
   resolution: number,
@@ -199,7 +224,7 @@ export function viewportGrid(
   for (const cell of candidates) {
     if (occupied.has(cell)) continue;
     const [lng, cellLat] = cachedCellCenter(cell);
-    if (!isLand(cellLat, lng)) continue;
+    if (!mostlyLand(cell)) continue;
     if (Math.abs(lng) > 170 && crossesAntimeridian(cell)) continue;
     result.push({ cell, distance: (lng - lon) ** 2 + (cellLat - centerLat) ** 2 });
   }

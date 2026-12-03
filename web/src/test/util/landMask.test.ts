@@ -26,4 +26,14 @@ describe("isLand", () => {
     expect(isLand(-25, -60 + 360)).toBe(isLand(-25, -60));
     expect(isLand(36, 138 - 360)).toBe(isLand(36, 138));
   });
+
+  it("keeps the southern coasts in place, where a dropped character once shifted every bit", () => {
+    expect(isLand(-45.4, -68.7)).toBe(true);
+    expect(isLand(-42, 146.5)).toBe(true);
+    expect(isLand(-30, 25)).toBe(true);
+    expect(isLand(-43.5, 171)).toBe(true);
+    expect(isLand(-38.5, -56.5)).toBe(false);
+    expect(isLand(-46, -64)).toBe(false);
+    expect(isLand(-35, -56.5)).toBe(false);
+  });
 });

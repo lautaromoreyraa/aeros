@@ -9,6 +9,9 @@ import {
   paddedBounds,
   resolutionForZoom,
   SETTLED_PAD,
+  LAND_SHARE,
+  landShare,
+  mostlyLand,
   rollupCells,
   rollupStrongest,
   rollupTotals,
@@ -185,5 +188,12 @@ describe("viewportH3", () => {
       (item) => (item.emphasis ? 1 : 0),
     );
     expect(folded).toEqual([{ cell: parent, emphasis: true }]);
+  });
+
+  it("drops coastal cells that would hang mostly over the sea", () => {
+    const offshore = latLngToCell(-38.6, -57.4, 2);
+    expect(landShare(offshore)).toBeLessThan(LAND_SHARE);
+    expect(mostlyLand(offshore)).toBe(false);
+    expect(mostlyLand(latLngToCell(-24.5, -60.5, 2))).toBe(true);
   });
 });
