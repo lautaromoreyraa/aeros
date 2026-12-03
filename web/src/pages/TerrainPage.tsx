@@ -20,7 +20,8 @@ import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, yearlyTotals, type CellTotal } from "../util/aggregation";
 import type { Area, LngLat } from "../util/area";
-import { EMBER, toCss } from "../util/colorRamp";
+import { EMBER } from "../util/colorRamp";
+import { FireScale } from "../components/FireScale";
 import { criticalPeriod } from "../util/criticalPeriod";
 import type { AlertDecision } from "../util/earlyWarning";
 import { daysAhead, nodesNear, summarizeDays } from "../util/fireWeather";
@@ -277,53 +278,50 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             resolution={viewInfo?.resolution}
             visibleCount={viewInfo?.visibleCount}
           />
-          <fieldset className="segmented" aria-label={t.explorer.hotspots}>
-            {UNITS.map((option) => (
-              <label key={option}>
-                <input type="radio" name="terrain-unit" checked={unit === option} onChange={() => onUnitChange(option)} />
-                {unitLabel(option, "toggle", lang)}
-              </label>
-            ))}
-          </fieldset>
-          <select
-            className="terrain__zone"
-            aria-label={lang === "es" ? "Zona" : "Zone"}
-            value={sectorId ?? ""}
-            onChange={(event) => choose(event.target.value || null)}
-          >
-            <option value="">{lang === "es" ? "Seleccione una zona en el mapa" : "Tap a zone on the map"}</option>
-            {zones.map((zone) => (
-              <option key={zone.id} value={zone.id}>
-                {zone.id === WHOLE_REGION && lang === "es" ? "Toda la región" : zone.name}
-              </option>
-            ))}
-          </select>
-          <div className="terrain__legend terrain__scale">
-            <span>{t.terrain.lessFire}</span>
-            <span
-              className="terrain__ramp"
-              style={{ background: `linear-gradient(to right, ${EMBER.map((stop) => toCss(stop)).join(", ")})` }}
-              aria-hidden="true"
-            />
-            <span>{t.terrain.moreFire}</span>
+          <div className="terrain__filters">
+            <fieldset className="segmented" aria-label={t.explorer.hotspots}>
+              {UNITS.map((option) => (
+                <label key={option}>
+                  <input type="radio" name="terrain-unit" checked={unit === option} onChange={() => onUnitChange(option)} />
+                  {unitLabel(option, "toggle", lang)}
+                </label>
+              ))}
+            </fieldset>
+            <select
+              className="terrain__zone"
+              aria-label={lang === "es" ? "Zona" : "Zone"}
+              value={sectorId ?? ""}
+              onChange={(event) => choose(event.target.value || null)}
+            >
+              <option value="">{lang === "es" ? "Seleccione una zona en el mapa" : "Tap a zone on the map"}</option>
+              {zones.map((zone) => (
+                <option key={zone.id} value={zone.id}>
+                  {zone.id === WHOLE_REGION && lang === "es" ? "Toda la región" : zone.name}
+                </option>
+              ))}
+            </select>
           </div>
-          <p className="terrain__legend terrain__explain">
+        </div>
+
+        <div className="map__legend terrain__key">
+          <FireScale />
+          <span className="map__legend-note">
             {lang === "es"
               ? `Más alta y más naranja: mayor actividad de fuego acumulada desde ${yearOf(region.firstMonth)}.`
               : `Taller and more orange: higher fire activity in that area since ${yearOf(region.firstMonth)}.`}
-          </p>
+          </span>
           {windState?.status === "error" && (
-            <p className="terrain__legend" role="status">
+            <span className="map__legend-note" role="status">
               The wind could not be loaded: {windState.message}
-            </p>
+            </span>
           )}
           {wind && (
-            <p className="terrain__legend">
-              <span className="terrain__explain">{windLegend} </span>
+            <span className="map__legend-note">
+              {windLegend}{" "}
               <a className="credit-link" href="https://open-meteo.com/">
                 Weather data by Open-Meteo.com
               </a>
-            </p>
+            </span>
           )}
         </div>
 

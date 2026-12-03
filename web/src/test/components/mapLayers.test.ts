@@ -70,4 +70,9 @@ describe("initialView", () => {
     expect(framePadding(1200, 800)).toBe(64);
     expect(framePadding(390, 400)).toBe(31);
   });
+
+  it("keeps a phone map with controls above and below at the fine-enough r2 grid", () => {
+    const view = initialView(CHACO, 365, 438, false, { top: 88, right: 0, bottom: 85, left: 0 });
+    expect(resolutionForZoom(view.zoom)).toBeGreaterThanOrEqual(2);
+  });
 });

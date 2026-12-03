@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { cellToLatLng } from "h3-js";
 import type { CalendarQuery, CalendarRecord, Unit } from "../api/types";
 import { AnnualChart } from "../components/AnnualChart";
+import { FireScale } from "../components/FireScale";
 import { AreaControls } from "../components/AreaControls";
 import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components/CalendarHeatmap";
 import { CriticalPeriodNote } from "../components/CriticalPeriodNote";
@@ -146,7 +147,8 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           visibleCount={viewInfo?.visibleCount}
         />
         <div className="map__legend">
-          <span>
+          <FireScale />
+          <span className="map__legend-note">
             {t.explorer.mapLegend(
               view === "raw" ? (lang === "es" ? "datos brutos" : "raw stacked") : (lang === "es" ? "armonizado" : "harmonized"),
               units,

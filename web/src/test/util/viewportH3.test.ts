@@ -27,12 +27,12 @@ describe("viewportH3", () => {
     expect(resolutionForZoom(3.5)).toBe(2);
     expect(resolutionForZoom(4.5)).toBe(3);
     expect(resolutionForZoom(5.4)).toBe(4);
-    expect(resolutionForZoom(2.6)).toBe(1);
-    expect(resolutionForZoom(2.7)).toBe(2);
+    expect(resolutionForZoom(2.2)).toBe(1);
+    expect(resolutionForZoom(2.4)).toBe(2);
     expect(resolutionForZoom(7.2)).toBe(4);
   });
 
-  it("picks the resolution whose hexagon stays between 25 and 85 pixels wide while there is a finer one", () => {
+  it("picks the resolution whose hexagon stays between 22 and 85 pixels wide while there is a finer one", () => {
     const widthInPixels = (zoom: number) => {
       const res = resolutionForZoom(zoom);
       const boundary = cellToBoundary(latLngToCell(-25, -60, res));
@@ -40,7 +40,7 @@ describe("viewportH3", () => {
       return Math.max(...xs) - Math.min(...xs);
     };
     for (let zoom = 1.5; zoom <= 6; zoom += 0.25) {
-      expect(widthInPixels(zoom)).toBeGreaterThanOrEqual(25);
+      expect(widthInPixels(zoom)).toBeGreaterThanOrEqual(22);
       expect(widthInPixels(zoom)).toBeLessThanOrEqual(85);
     }
   });

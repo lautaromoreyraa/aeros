@@ -78,7 +78,7 @@ export function framePadding(width: number, height: number): number {
   return Math.round(Math.min(Math.max(width, 320), Math.max(height, 240)) * FRAME_MARGIN);
 }
 
-const TOP_OVERLAYS = ".map__controls, .global-nav__presets";
+const TOP_OVERLAYS = ".map__controls, .global-nav__presets, .terrain__toolbar";
 const BOTTOM_OVERLAYS = ".map__attribution, .map__legend";
 
 export function overlayInsets(container: HTMLElement | null): Insets {
@@ -98,8 +98,10 @@ export function overlayInsets(container: HTMLElement | null): Insets {
   return { top: Math.round(top), right: 0, bottom: Math.round(bottom), left: 0 };
 }
 
+const FRAME_MIN_RESOLUTION = 2;
+
 function frameOutline(centers: LngLat[], zoom: number): LngLat[] {
-  const resolution = resolutionForZoom(Math.floor(Math.max(0, zoom) * 2) / 2);
+  const resolution = Math.max(FRAME_MIN_RESOLUTION, resolutionForZoom(Math.floor(Math.max(0, zoom) * 2) / 2));
   const cells = new Set(centers.map(([lng, lat]) => latLngToCell(lat, lng, resolution)));
   return [...cells].flatMap((cell) => cellToBoundary(cell).map(([lat, lng]): LngLat => [lng, lat]));
 }

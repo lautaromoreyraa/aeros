@@ -18,7 +18,7 @@ export function cachedCellCenter(cell: string): LngLat {
 }
 
 export function resolutionForZoom(zoom: number): number {
-  if (zoom < 2.65) return 1;
+  if (zoom < 2.3) return 1;
   if (zoom < 4) return 2;
   if (zoom < 5.4) return 3;
   return 4;
