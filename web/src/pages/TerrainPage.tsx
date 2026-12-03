@@ -6,7 +6,6 @@ import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components
 import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
 import { TerrainFacts } from "../components/TerrainFacts";
-import { SiMark } from "../components/SiMark";
 import { MonthTimeline } from "../components/MonthTimeline";
 import { SectorOverview } from "../components/SectorOverview";
 import type { MapFocus } from "../components/HexMap";
@@ -21,7 +20,8 @@ import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import { useI18n } from "../i18n/I18nContext";
 import { cellTotals, yearlyTotals, type CellTotal } from "../util/aggregation";
 import type { Area, LngLat } from "../util/area";
-import { EMBER, toCss } from "../util/colorRamp";
+import { EMBER } from "../util/colorRamp";
+import { FireScale } from "../components/FireScale";
 import { criticalPeriod } from "../util/criticalPeriod";
 import type { AlertDecision } from "../util/earlyWarning";
 import { daysAhead, nodesNear, summarizeDays } from "../util/fireWeather";
@@ -32,6 +32,7 @@ import { COUNTRY_NAMES, placeLabel, placeNear } from "../util/places";
 import { eraComparison, recordAt } from "../util/sectorKpis";
 import { WHOLE_REGION, cellsOfSector, demoSectors } from "../util/sectors";
 import { hourIndexAt } from "../util/wind";
+import { mapSource } from "../util/mapSource";
 
 const HexMap = lazy(() => import("../components/HexMap"));
 
@@ -39,12 +40,10 @@ type Tab = "overview" | "calendar" | "anomalies" | "trend";
 
 const UNITS: Unit[] = ["hotspots", "cell_days"];
 
-// Stable references: a new object per render would rebuild the map layers.
 const WHOLE: Area = { kind: "region" };
 const NO_DRAFT: LngLat[] = [];
 const NOTHING = () => {};
 
-/** How fast the timeline advances while it plays. */
 const STEP_MS = 450;
 
 interface Props {
@@ -64,25 +63,14 @@ const busiestCell = (totals: CellTotal[], cells: string[]): string | null => {
 
 const percent = (change: number) => `${change >= 0 ? "+" : "−"}${Math.abs(Math.round(change * 100))} %`;
 
-/**
- * One screen: the terrain fills it and a timeline moves every figure. Tapping a
- * zone on the map floats its dashboard over the map; closing it, pressing
- * Escape or tapping empty ground puts the map back in full. The page only
- * composes; the figures come from `util/sectorKpis` and the sectors from
- * `util/sectors`.
- */
 export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDecision }: Props) {
   const { lang, t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
-  /** The zone whose dashboard is open; `null` while the map is shown alone. */
   const [sectorId, setSectorId] = useState<string | null>(null);
-  /** The tapped cell: the camera closes in on it and the line starts there. */
   const [anchor, setAnchor] = useState<string | null>(null);
-  /** The anchor came from a tap on the map, not from a pick in the zone list. */
   const [tapped, setTapped] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  // Wind is one more layer of the terrain, always on.
   const windState = useWind();
   const places = usePlaces(region.cells.resolution);
   const [windPlaying, setWindPlaying] = useRememberedChoice("aeros-wind", !reducedMotion);
@@ -106,7 +94,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
     { value: "trend", label: lang === "es" ? "Tendencia" : "Trend" },
   ];
 
-  const sectors = useMemo(() => demoSectors(region.centers), [region.centers]);
+  const sectors = useMemo(() => demoSectors(region.overview.centers), [region.overview]);
   const calendars = useSectorCalendars(region.unit, sectors, region.firstMonth, region.lastMonth);
 
   useEffect(() => {
@@ -118,32 +106,25 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
     return () => window.clearInterval(timer);
   }, [playing, region.firstMonth, region.lastMonth]);
 
-  // The terrain is the mean of the whole record, so it does not move with the timeline.
+  const source = useMemo(() => mapSource(region), [region]);
   const totals = useMemo(
-    () => cellTotals(region.cells, 0, region.lastMonth - region.firstMonth),
-    [region.cells, region.firstMonth, region.lastMonth],
+    () => cellTotals(source.cells, 0, source.lastMonth - source.firstMonth),
+    [source],
   );
-  const centers = useMemo(() => region.centers.map((cell) => cell.center), [region.centers]);
   const selected = useMemo(() => {
     const cells = sectorId === null ? null : cellsOfSector(sectors, sectorId);
     return cells ? new Set(cells) : null;
   }, [sectors, sectorId]);
   const mapFocus = useMemo<MapFocus | null>(() => {
     if (sectorId === null) return null;
-    // A tap closes in on that cell, near enough to read the towns in it; the
-    // list frames the whole zone, as it names no cell.
     if (anchor && selected?.has(anchor)) return { cells: gridDisk(anchor, 1), anchor };
-    return { cells: [...(selected ?? new Set(region.centers.map((cell) => cell.cell)))], anchor };
-  }, [sectorId, anchor, selected, region.centers]);
+    return { cells: [...(selected ?? new Set(region.overview.centers.map((cell) => cell.cell)))], anchor };
+  }, [sectorId, anchor, selected, region.overview]);
   const sectorOfCell = useMemo(
     () => new Map(sectors.flatMap((sector) => sector.cells.map((cell) => [cell, sector.id] as const))),
     [sectors],
   );
   const fireWeather = useFireWeather();
-  /**
-   * Worst fire weather still ahead, over the tapped cell or the open zone.
-   * A forecast whose days are all past does not move the decision.
-   */
   const weatherLevel = useMemo(() => {
     if (sectorId === null || fireWeather.status !== "ready" || !fireWeather.data) return null;
     const field = fireWeather.data;
@@ -184,7 +165,6 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
     },
     [sectorOfCell, close],
   );
-  /** Picked from the list instead of the map: the zone's busiest cell stands in for the tap. */
   const choose = useCallback(
     (id: string | null) => {
       const cells = id === null ? null : cellsOfSector(sectors, id);
@@ -203,7 +183,6 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
     return () => window.removeEventListener("keydown", onKey);
   }, [sectorId, close]);
 
-  // A newly opened zone is announced by moving focus to its name.
   useEffect(() => {
     if (sectorId !== null) headingRef.current?.focus({ preventScroll: true });
   }, [sectorId]);
@@ -222,10 +201,7 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
     ...sectors.map(({ id, name, place }) => ({ id, name, place })),
   ];
   const current = zones.find((zone) => zone.id === sectorId);
-  // A tapped cell is named after the town people know it by; a zone picked
-  // from the list keeps the zone's own name.
   const here = tapped && anchor && places ? placeNear(places, anchor) : null;
-  // A tap is that cell. A zone from the list is its busiest flagged cell.
   const briefCells = useMemo(() => {
     if (tapped && anchor) return [anchor];
     if (selected) return [...selected];
@@ -272,7 +248,8 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
           <HexMap
             totals={totals}
             selected={selected}
-            centers={centers}
+            marker={source.marker}
+            centers={source.frame}
             showRaw={false}
             unit={region.unit}
             area={WHOLE}
@@ -293,7 +270,6 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             onViewChange={onViewChange}
           />
         </Suspense>
-        <SiMark place="map" dark />
 
         <div className="terrain__toolbar">
           <GlobalNavigator
@@ -302,54 +278,50 @@ export function TerrainPage({ region, unit, onUnitChange, earlyWarning, alertDec
             resolution={viewInfo?.resolution}
             visibleCount={viewInfo?.visibleCount}
           />
-          <fieldset className="segmented" aria-label={t.explorer.hotspots}>
-            {UNITS.map((option) => (
-              <label key={option}>
-                <input type="radio" name="terrain-unit" checked={unit === option} onChange={() => onUnitChange(option)} />
-                {unitLabel(option, "toggle", lang)}
-              </label>
-            ))}
-          </fieldset>
-          {/* The same choice as tapping the map, for keyboards and screen readers. */}
-          <select
-            className="terrain__zone"
-            aria-label={lang === "es" ? "Zona" : "Zone"}
-            value={sectorId ?? ""}
-            onChange={(event) => choose(event.target.value || null)}
-          >
-            <option value="">{lang === "es" ? "Seleccione una zona en el mapa" : "Tap a zone on the map"}</option>
-            {zones.map((zone) => (
-              <option key={zone.id} value={zone.id}>
-                {zone.id === WHOLE_REGION && lang === "es" ? "Toda la región" : zone.name}
-              </option>
-            ))}
-          </select>
-          <div className="terrain__legend terrain__scale">
-            <span>{t.terrain.lessFire}</span>
-            <span
-              className="terrain__ramp"
-              style={{ background: `linear-gradient(to right, ${EMBER.map((stop) => toCss(stop)).join(", ")})` }}
-              aria-hidden="true"
-            />
-            <span>{t.terrain.moreFire}</span>
+          <div className="terrain__filters">
+            <fieldset className="segmented" aria-label={t.explorer.hotspots}>
+              {UNITS.map((option) => (
+                <label key={option}>
+                  <input type="radio" name="terrain-unit" checked={unit === option} onChange={() => onUnitChange(option)} />
+                  {unitLabel(option, "toggle", lang)}
+                </label>
+              ))}
+            </fieldset>
+            <select
+              className="terrain__zone"
+              aria-label={lang === "es" ? "Zona" : "Zone"}
+              value={sectorId ?? ""}
+              onChange={(event) => choose(event.target.value || null)}
+            >
+              <option value="">{lang === "es" ? "Seleccione una zona en el mapa" : "Tap a zone on the map"}</option>
+              {zones.map((zone) => (
+                <option key={zone.id} value={zone.id}>
+                  {zone.id === WHOLE_REGION && lang === "es" ? "Toda la región" : zone.name}
+                </option>
+              ))}
+            </select>
           </div>
-          <p className="terrain__legend">
+        </div>
+
+        <div className="map__legend terrain__key">
+          <FireScale />
+          <span className="map__legend-note">
             {lang === "es"
-              ? `Más alta y más roja: mayor actividad de fuego acumulada desde ${yearOf(region.firstMonth)}.`
-              : `Taller and redder: higher fire risk in that area since ${yearOf(region.firstMonth)}.`}
-          </p>
+              ? `Más alta y más naranja: mayor actividad de fuego acumulada desde ${yearOf(region.firstMonth)}.`
+              : `Taller and more orange: higher fire activity in that area since ${yearOf(region.firstMonth)}.`}
+          </span>
           {windState?.status === "error" && (
-            <p className="terrain__legend" role="status">
+            <span className="map__legend-note" role="status">
               The wind could not be loaded: {windState.message}
-            </p>
+            </span>
           )}
           {wind && (
-            <p className="terrain__legend">
+            <span className="map__legend-note">
               {windLegend}{" "}
               <a className="credit-link" href="https://open-meteo.com/">
                 Weather data by Open-Meteo.com
               </a>
-            </p>
+            </span>
           )}
         </div>
 

@@ -2,7 +2,8 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import DeckGL from "@deck.gl/react";
 import { FlyToInterpolator, WebMercatorViewport, type MapViewState, type PickingInfo } from "@deck.gl/core";
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
-import { cellToBoundary, cellToLatLng } from "h3-js";
+import { PathLayer } from "@deck.gl/layers";
+import { cellToBoundary, cellToLatLng, cellToParent, getResolution } from "h3-js";
 import type { Unit } from "../api/types";
 import type { Locality } from "../hooks/useRegion";
 import { DETAIL_ZOOM } from "../util/parents";
@@ -15,23 +16,24 @@ import { EMBER, type Rgb, sampleRamp, sqrtScale } from "../util/colorRamp";
 import { cellAlpha, columnScale } from "../util/columns";
 import { formatCount, unitLabel } from "../util/format";
 import { focusPadding, leaderEnd, type Point } from "../util/mapFocus";
-import { cullTotals, resolutionForZoom, rollupTotals, viewportGrid } from "../util/viewportH3";
+import { GRID_CELLS, MAX_MAP_ZOOM, cullTotals, resolutionForZoom, rollupCells, rollupTotals, viewportGrid } from "../util/viewportH3";
 import type { WindField } from "../util/wind";
 import { WindParticles } from "./WindParticles";
-import { BASEMAP, ON_TOP, areaLayers, initialView, rasterLayer, type Basemap } from "./mapLayers";
+import { BASEMAP, ON_TOP, TILT_PITCH, areaLayers, initialView, overlayInsets, rasterLayer, type Basemap } from "./mapLayers";
 
-/** Where the camera should go, and the cell a line to the panel starts from. */
 export interface MapFocus {
-  /** The camera fits these cells. */
   cells: string[];
   anchor: string | null;
 }
 
-/** Close enough to read a town's name next to its cell, not so close the cell fills the screen. */
 const FOCUS_MAX_ZOOM = 9.5;
-/** From this zoom, place names are drawn over the columns so a town is never hidden by its own cell. */
 const LABELS_ON_TOP_ZOOM = 6.5;
 const ELEVATION = 60000;
+type LngLat3 = [number, number, number];
+const MARKER_STROKES: { id: string; width: number; color: [number, number, number, number] }[] = [
+  { id: "halo", width: 5, color: [12, 10, 8, 230] },
+  { id: "line", width: 2, color: [255, 255, 255, 255] },
+];
 
 interface Props {
   totals: CellTotal[];
@@ -45,47 +47,44 @@ interface Props {
   onAddVertex: (point: LngLat) => void;
   theme: "light" | "dark";
   reducedMotion: boolean;
-  /** Colour ramp of the columns; viridis unless a view asks for another. */
   ramp?: Rgb[];
-  /** A click outside drawing mode: the cell under the pointer, or `null` on empty ground. */
   onPick?: (cell: string | null) => void;
-  /** Names the cell under the pointer for the tooltip, in words a visitor knows. */
   describe?: (cell: string) => string | null;
-  /** Flies to these cells and links the anchor to {@link panel} with a line. */
   focus?: MapFocus | null;
-  /** The floating panel the focus belongs to; the camera leaves its part of the map free. */
   panel?: RefObject<HTMLElement | null>;
-  /** The ground under the columns; the theme's grey canvas unless a view asks for another. */
   basemap?: Basemap;
-  /**
-   * A map read by its towns: the ground shows through the cells, place names
-   * stay over them at every zoom, and columns shrink as the camera closes in.
-   */
   legible?: boolean;
-  /** Wind streaks over the columns, at one hour of the field, with its play control. */
   wind?: { field: WindField; hour: number; playing: boolean; onToggle: () => void } | null;
-  /** Close zoom loads the 300 km parent ring. Zooming back out drops those cells. */
   onLocality?: (place: Locality | null) => void;
   flyTo?: FlyTarget | null;
   showGlobalGrid?: boolean;
   onViewChange?: (view: MapView) => void;
+  marker?: string | null;
 }
 
 export default function HexMap(props: Props) {
-  const { totals, selected, centers, showRaw, unit, area, drawing, draft, onAddVertex, theme, reducedMotion, onPick, describe, focus = null, panel, legible = false, wind = null, onLocality, flyTo = null, showGlobalGrid = true, onViewChange } = props;
+  const { totals, selected, centers, showRaw, unit, area, drawing, draft, onAddVertex, theme, reducedMotion, onPick, describe, focus = null, panel, legible = false, wind = null, onLocality, flyTo = null, showGlobalGrid = true, onViewChange, marker = null } = props;
   const { lang, t } = useI18n();
   const ground = BASEMAP[props.basemap ?? theme];
   const groundId = props.basemap ?? theme;
   const ramp = props.ramp ?? EMBER;
   const container = useRef<HTMLDivElement>(null);
-  const fit = () => initialView(centers, container.current?.clientWidth ?? 0, container.current?.clientHeight ?? 0);
-  const [viewState, setViewState] = useState<MapViewState>(() => initialView(centers, 0, 0));
+  const frame = useRef(centers);
+  frame.current = centers;
+  const fit = (tilt = true): MapViewState => ({
+    ...initialView(
+      frame.current,
+      container.current?.clientWidth ?? 0,
+      container.current?.clientHeight ?? 0,
+      tilt,
+      overlayInsets(container.current),
+    ),
+    maxZoom: MAX_MAP_ZOOM,
+  });
+  const [viewState, setViewState] = useState<MapViewState>(() => ({ ...initialView(centers, 0, 0), maxZoom: MAX_MAP_ZOOM }));
+  const flight = (duration: number) =>
+    reducedMotion ? {} : { transitionDuration: duration, transitionInterpolator: new FlyToInterpolator({ curve: 1.25 }) };
 
-  // Until the visitor moves the camera or a focus moves it, the map frames the
-  // region for whatever size it has; after that the camera is theirs and only
-  // Reset view hands the framing back. The observer stays connected for the
-  // map's life: the container can still be unsized when the map mounts, and it
-  // changes whenever the layout does.
   const owned = useRef(false);
   const localityTimer = useRef(0);
   useEffect(() => {
@@ -99,14 +98,17 @@ export default function HexMap(props: Props) {
     return () => observer.disconnect();
   }, []);
 
-  // Corners are placed on the ground, so drawing happens from straight above
-  // where no column hides the spot being clicked.
+  const frameKey = centers.length === 0 ? "" : `${centers.length}:${centers[0]!.join(",")}:${centers[centers.length - 1]!.join(",")}`;
+  useEffect(() => {
+    const element = container.current;
+    if (!element || owned.current || element.clientWidth === 0 || element.clientHeight === 0) return;
+    setViewState(fit());
+  }, [frameKey]);
+
   useEffect(() => {
     if (drawing) setViewState((state) => ({ ...state, pitch: 0, bearing: 0 }));
   }, [drawing]);
 
-  // The panel is mounted in the same commit as the focus, so its size is
-  // known here; the camera fits the cells in the part of the map left free.
   useEffect(() => {
     const element = container.current;
     if (!focus || !element || element.clientWidth === 0 || element.clientHeight === 0) return;
@@ -130,11 +132,15 @@ export default function HexMap(props: Props) {
       zoom: Math.min(zoom, FOCUS_MAX_ZOOM),
       ...(reducedMotion ? {} : { transitionDuration: 1100, transitionInterpolator: new FlyToInterpolator({ curve: 1.2 }) }),
     }));
-    // Only a new focus moves the camera; dragging afterwards is the visitor's.
   }, [focus]);
 
   useEffect(() => {
     if (!flyTo) return;
+    if (flyTo.fitsRegion) {
+      owned.current = false;
+      setViewState((state) => ({ ...fit(state.pitch !== 0), ...flight(950) }));
+      return;
+    }
     owned.current = true;
     setViewState((state) => ({
       ...state,
@@ -145,7 +151,6 @@ export default function HexMap(props: Props) {
     }));
   }, [flyTo, reducedMotion]);
 
-  // The particles project with the camera of the latest render.
   const latestView = useRef(viewState);
   latestView.current = viewState;
   const projection = useCallback(() => {
@@ -163,16 +168,22 @@ export default function HexMap(props: Props) {
     viewState.zoom,
     container.current?.clientWidth ?? 1200,
     container.current?.clientHeight ?? 800,
+    viewState.pitch ?? 0,
   );
   const targetRes = settled.resolution;
+  const dataRes = useMemo(() => (totals[0] ? getResolution(totals[0].cell) : 15), [totals]);
   const bounds = settled.bounds;
   const rolledTotals = useMemo(() => rollupTotals(totals, targetRes), [totals, targetRes]);
   const visibleTotals = useMemo(() => cullTotals(rolledTotals, bounds, 650), [rolledTotals, bounds]);
   const occupied = useMemo(() => new Set(visibleTotals.map((cell) => cell.cell)), [visibleTotals]);
   const gridCells = useMemo(
-    () => (showGlobalGrid ? viewportGrid(settled.latitude, settled.longitude, settled.zoom, bounds, occupied, 260) : []),
-    [showGlobalGrid, settled.latitude, settled.longitude, settled.zoom, bounds, occupied],
+    () =>
+      showGlobalGrid
+        ? viewportGrid(settled.latitude, settled.longitude, settled.zoom, settled.gridBounds, occupied, GRID_CELLS, dataRes)
+        : [],
+    [showGlobalGrid, settled.latitude, settled.longitude, settled.zoom, settled.gridBounds, occupied, dataRes],
   );
+  const rolledSelected = useMemo(() => rollupCells(selected, targetRes), [selected, targetRes]);
 
   useEffect(() => {
     onViewChange?.({
@@ -184,24 +195,27 @@ export default function HexMap(props: Props) {
     });
   }, [onViewChange, settled.longitude, settled.latitude, settled.zoom, targetRes, visibleTotals.length, gridCells.length]);
 
-  // Same scale for raw and harmonized so the toggle shows the real difference.
   const max = useMemo(() => rolledTotals.reduce((value, cell) => Math.max(value, cell.harmonized, cell.stacked), 0), [rolledTotals]);
 
   const value = (cell: CellTotal) => (showRaw ? cell.stacked : cell.harmonized);
   const closeUp = legible || viewState.zoom >= LABELS_ON_TOP_ZOOM;
-  // A tenth of a zoom level is fine enough for the columns to shrink along.
   const heightScale = legible ? columnScale(Math.round(viewState.zoom * 10) / 10) : 1;
+  const markerPath = useMemo<LngLat3[]>(() => {
+    if (!marker) return [];
+    const cell = getResolution(marker) > targetRes ? cellToParent(marker, targetRes) : marker;
+    const total = rolledTotals.find((entry) => entry.cell === cell);
+    const top = total ? sqrtScale(showRaw ? total.stacked : total.harmonized, max) * ELEVATION * heightScale : 0;
+    const ring = cellToBoundary(cell).map(([lat, lng]): LngLat3 => [lng, lat, top + 200]);
+    return ring.length ? [...ring, ring[0]!] : [];
+  }, [marker, targetRes, rolledTotals, showRaw, max, heightScale]);
 
   const layers = useMemo(() => {
     const gridStroke: [number, number, number, number] =
-      groundId === "light" ? [23, 24, 26, 36] : [238, 232, 223, 34];
+      groundId === "light" ? [23, 24, 26, 30] : [238, 232, 223, 26];
     const gridFill: [number, number, number, number] =
-      groundId === "light" ? [23, 24, 26, 6] : [251, 182, 26, 5];
+      groundId === "light" ? [23, 24, 26, 4] : [255, 255, 255, 3];
     return [
       rasterLayer(`basemap-${groundId}`, ground.base, undefined, ground.maxZoom, "tint" in ground ? ground.tint : undefined),
-      // Seen from afar, place names sit under the columns: context, never
-      // covering the data. Close up they go on top, so a town can be found;
-      // a legible map keeps them there at every zoom.
       !closeUp && rasterLayer(`labels-${groundId}`, ground.labels, undefined, 16, "labelTint" in ground ? ground.labelTint : undefined),
       showGlobalGrid &&
         new H3HexagonLayer<string>({
@@ -228,7 +242,7 @@ export default function HexMap(props: Props) {
         getFillColor: (cell) => {
           const t = sqrtScale(value(cell), max);
           const [r, g, b] = sampleRamp(ramp, t);
-          const dimmed = selected !== null && !selected.has(cell.cell);
+          const dimmed = rolledSelected !== null && !rolledSelected.has(cell.cell);
           return [r, g, b, legible ? (dimmed ? 36 : cellAlpha(t)) : dimmed ? 50 : 235];
         },
         material: { ambient: 0.5, diffuse: 0.6, shininess: 24 },
@@ -237,14 +251,27 @@ export default function HexMap(props: Props) {
         highlightColor: [255, 255, 255, 90],
         coverage: 0.92,
         transitions: reducedMotion ? undefined : { getElevation: 600, getFillColor: 300 },
-        updateTriggers: { getElevation: [showRaw, max], getFillColor: [showRaw, max, selected, ramp, legible] },
+        updateTriggers: { getElevation: [showRaw, max], getFillColor: [showRaw, max, rolledSelected, ramp, legible] },
       }),
+      ...(markerPath.length ? MARKER_STROKES : []).map(
+        (stroke) =>
+          new PathLayer<LngLat3[]>({
+            id: `marker-${stroke.id}`,
+            parameters: ON_TOP,
+            data: [markerPath],
+            getPath: (path) => path,
+            getColor: stroke.color,
+            widthUnits: "pixels",
+            getWidth: stroke.width,
+            jointRounded: true,
+            updateTriggers: { getPath: [markerPath] },
+          }),
+      ),
       ...areaLayers(area, draft, theme),
       closeUp && rasterLayer(`labels-top-${groundId}`, ground.labels, ON_TOP, 16, "labelTint" in ground ? ground.labelTint : undefined),
     ];
-  }, [visibleTotals, gridCells, showGlobalGrid, selected, showRaw, area, draft, drawing, theme, max, reducedMotion, ramp, closeUp, legible, heightScale, ground, groundId, onPick]);
+  }, [markerPath, visibleTotals, gridCells, showGlobalGrid, rolledSelected, showRaw, area, draft, drawing, theme, max, reducedMotion, ramp, closeUp, legible, heightScale, ground, groundId, onPick]);
 
-  // The line follows the camera, so it is recomputed on every view change.
   const anchorTotal = useMemo(() => totals.find((cell) => cell.cell === focus?.anchor), [totals, focus]);
   let leader: { from: Point; to: Point } | null = null;
   const element = container.current;
@@ -271,7 +298,6 @@ export default function HexMap(props: Props) {
       };
     }
     const label = describe?.(object.cell);
-    // A town's name is shown as plain text so it is never read as HTML.
     if (label) return { text: `${label}\nTap to see what is happening here`, className: "map-tooltip" };
     return {
       html: `<strong>${formatCount(object.harmonized)}</strong> harmonized ${unitLabel(unit)}<br/>${formatCount(object.stacked)} raw stacked`,
@@ -286,9 +312,6 @@ export default function HexMap(props: Props) {
         onViewStateChange={({ viewState: next, interactionState }) => {
           const gesture = interactionState?.isDragging || interactionState?.isPanning || interactionState?.isRotating || interactionState?.isZooming;
           if (gesture) owned.current = true;
-          // A change without a gesture or a transition is the controller echoing
-          // the last state it knew, which can be stale against a framing we just
-          // set; taking it would put the old camera back.
           if (gesture || interactionState?.inTransition) {
             const view = next as MapViewState;
             setViewState(view);
@@ -346,7 +369,7 @@ export default function HexMap(props: Props) {
           className="map__button"
           onClick={() => {
             owned.current = false;
-            setViewState(fit());
+            setViewState({ ...fit(!drawing && viewState.pitch !== 0), ...flight(700) });
           }}
         >
           {t.mapControls.resetView}
@@ -355,7 +378,7 @@ export default function HexMap(props: Props) {
           type="button"
           className="map__button"
           aria-pressed={viewState.pitch === 0}
-          onClick={() => setViewState((state) => ({ ...state, pitch: state.pitch ? 0 : 45, bearing: state.pitch ? 0 : -12 }))}
+          onClick={() => setViewState((state) => ({ ...state, pitch: state.pitch ? 0 : TILT_PITCH, bearing: 0 }))}
         >
           {viewState.pitch ? t.mapControls.flat : t.mapControls.view3d}
         </button>

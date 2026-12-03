@@ -2,13 +2,13 @@ import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { cellToLatLng } from "h3-js";
 import type { CalendarQuery, CalendarRecord, Unit } from "../api/types";
 import { AnnualChart } from "../components/AnnualChart";
+import { FireScale } from "../components/FireScale";
 import { AreaControls } from "../components/AreaControls";
 import { CalendarHeatmap, countScaleMax, type CalendarView } from "../components/CalendarHeatmap";
 import { CriticalPeriodNote } from "../components/CriticalPeriodNote";
 import { DateRange } from "../components/DateRange";
 import { GlobalNavigator } from "../components/GlobalNavigator";
 import { Legend } from "../components/Legend";
-import { SiMark } from "../components/SiMark";
 import { MonthDetail } from "../components/MonthDetail";
 import { useCalendar } from "../hooks/useCalendar";
 import type { AreaSelection } from "../hooks/useAreaSelection";
@@ -22,6 +22,7 @@ import { criticalPeriod } from "../util/criticalPeriod";
 import { calendarToCsv, csvFileName } from "../util/csv";
 import { SATELLITE_NAMES, formatCount, unitLabel } from "../util/format";
 import { formatMonth } from "../util/months";
+import { mapSource } from "../util/mapSource";
 
 const HexMap = lazy(() => import("../components/HexMap"));
 
@@ -35,7 +36,6 @@ function download(text: string, fileName: string) {
   document.body.append(link);
   link.click();
   link.remove();
-  // Give the browser a moment to start the download before the URL is revoked.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -73,17 +73,17 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
     { value: "anomaly", label: lang === "es" ? "Anomalía" : "Anomaly" },
   ];
 
-  const selection = useMemo(() => cellsInArea(region.centers, area), [region.centers, area]);
-  // The whole record is requested: the critical period describes the area's
-  // typical year, so it must not change with the date range.
+  const regionCenters = region.overview.centers;
+  const selection = useMemo(() => cellsInArea(regionCenters, area), [regionCenters, area]);
+  const place = area.kind === "region" ? (region.placeCell ?? null) : null;
   const query = useMemo<CalendarQuery>(
     () => ({
       unit: region.unit,
-      cells: region.placeCell ? [region.placeCell] : selection ? [...selection] : null,
+      cells: place ? [place] : selection ? [...selection] : null,
       start: region.firstMonth,
       end: region.lastMonth,
     }),
-    [region.unit, region.firstMonth, region.lastMonth, region.placeCell, selection],
+    [region.unit, region.firstMonth, region.lastMonth, place, selection],
   );
   const calendar = useCalendar(query);
   const records = useMemo(() => inRange(calendar.records, range.start, range.end), [calendar.records, range]);
@@ -93,12 +93,12 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
     [area.kind, region.criticalPeriod, calendar.records],
   );
 
+  const source = useMemo(() => mapSource(region), [region]);
   const totals = useMemo(
-    () => cellTotals(region.cells, range.start - region.firstMonth, range.end - region.firstMonth),
-    [region, range],
+    () => cellTotals(source.cells, range.start - source.firstMonth, range.end - source.firstMonth),
+    [source, range],
   );
-  const regionBounds: BoundingBox = useMemo(() => boundsOf(region.centers.map((cell) => cell.center)), [region]);
-  const centers = useMemo(() => region.centers.map((cell) => cell.center), [region.centers]);
+  const regionBounds: BoundingBox = useMemo(() => boundsOf(regionCenters.map((cell) => cell.center)), [regionCenters]);
 
   const latest = records[records.length - 1] ?? null;
   const focus = (picked && records.find((r) => r.year === picked.year && r.month_of_year === picked.month_of_year)) ?? null;
@@ -114,7 +114,8 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
   const units = unitLabel(region.unit, "many", lang);
   const reference = region.meta?.reference_chain.map((name) => SATELLITE_NAMES[name] ?? name).join(", then ");
 
-  const selectedCount = selection ? selection.size : region.centers.length;
+  const selectedCount = place ? 1 : selection ? selection.size : regionCenters.length;
+  const summaryTitle = place ? t.explorer.markedCell : areaLabel(area, selectedCount, lang);
 
   return (
     <div className="explorer">
@@ -123,7 +124,8 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           <HexMap
             totals={totals}
             selected={selection}
-            centers={centers}
+            marker={place ? source.marker : null}
+            centers={source.frame}
             showRaw={view === "raw"}
             unit={region.unit}
             area={area}
@@ -144,9 +146,9 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           resolution={viewInfo?.resolution}
           visibleCount={viewInfo?.visibleCount}
         />
-        <SiMark place="map" />
         <div className="map__legend">
-          <span>
+          <FireScale />
+          <span className="map__legend-note">
             {t.explorer.mapLegend(
               view === "raw" ? (lang === "es" ? "datos brutos" : "raw stacked") : (lang === "es" ? "armonizado" : "harmonized"),
               units,
@@ -167,8 +169,8 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
           onCancelDrawing={chosen.cancelDrawing}
           onApplyBox={chosen.applyBox}
           regionBounds={regionBounds}
-          selectedCells={selectedCount}
-          totalCells={region.centers.length}
+          selectedCells={selection ? selection.size : regionCenters.length}
+          totalCells={regionCenters.length}
         />
         <DateRange
           start={range.start}
@@ -179,7 +181,7 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
         />
         <section className="panel summary" aria-labelledby="summary-title">
           <h2 id="summary-title" className="panel__title">
-            {areaLabel(area, selectedCount, lang)}
+            {summaryTitle}
           </h2>
           {selectedCount === 0 ? (
             <p className="summary__note">{t.explorer.noCellsInArea}</p>
@@ -236,7 +238,7 @@ export function ExplorerPage({ region, theme, unit, onUnitChange, selection: cho
               onClick={() =>
                 download(
                   calendarToCsv(records),
-                  csvFileName(`${areaLabel(area, selectedCount, lang)} ${region.unit}`, formatMonth(range.start), formatMonth(range.end)),
+                  csvFileName(`${summaryTitle} ${region.unit}`, formatMonth(range.start), formatMonth(range.end)),
                 )
               }
             >

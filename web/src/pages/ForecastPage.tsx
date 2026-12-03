@@ -3,12 +3,12 @@ import type { Forecast } from "../api/types";
 import { AreaControls } from "../components/AreaControls";
 import { ForecastChart } from "../components/ForecastChart";
 import { GlobalNavigator } from "../components/GlobalNavigator";
-import { SiMark } from "../components/SiMark";
 import type { RiskCell } from "../components/RiskMap";
 import type { AreaSelection } from "../hooks/useAreaSelection";
 import { useGlobalNavigation } from "../hooks/useGlobalNavigation";
 import type { Loadable } from "../hooks/useOutlook";
 import type { LoadedRegion } from "../hooks/useRegion";
+import { useHeightVariable } from "../hooks/useHeightVariable";
 import { useI18n } from "../i18n/I18nContext";
 import { areaLabel, boundsOf, cellsInArea } from "../util/area";
 import { DIVERGING, toCss } from "../util/colorRamp";
@@ -31,6 +31,7 @@ interface Props {
 
 export function ForecastPage({ state, onRetry, region, theme, selection: chosen }: Props) {
   const { lang, t } = useI18n();
+  const lead = useHeightVariable<HTMLDivElement>("--lead-height");
   const forecast = state.status === "ready" ? state.data : null;
   const [horizon, setHorizon] = useState(1);
   const { activePreset, flyTo, viewInfo, selectPreset, onViewChange } = useGlobalNavigation();
@@ -41,8 +42,9 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
     () => (forecast && model ? areaForecast(forecast, selection, model) : []),
     [forecast, model, selection],
   );
-  const context = useMemo(() => region.centers.map((cell) => cell.cell), [region.centers]);
+  const context = useMemo(() => region.overview.centers.map((cell) => cell.cell), [region.overview]);
   const centers = useMemo(() => region.centers.map((cell) => cell.center), [region.centers]);
+  const frame = useMemo(() => region.overview.centers.map((cell) => cell.center), [region.overview]);
   const regionBounds = useMemo(() => boundsOf(centers), [centers]);
   const units = forecast ? unitLabel(forecast.unit, "many", lang) : (lang === "es" ? "focos" : "hotspots");
 
@@ -87,7 +89,6 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
   if (!forecast || weeks.length === 0)
     return (
       <section className="panel outlook-empty">
-        <SiMark place="section" />
         <h2 className="panel__title">{t.forecast.emptyTitle}</h2>
         <p className="summary__note">{t.forecast.emptyNote}</p>
       </section>
@@ -98,7 +99,7 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
 
   return (
     <div className="outlook">
-      <div className="outlook__lead">
+      <div className="outlook__lead" ref={lead}>
         <div className="notice" role="note">
           <p>
             <strong>{t.forecast.noticeStrong}</strong>
@@ -112,7 +113,7 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
           <RiskMap
             cells={mapCells}
             context={context}
-            centers={centers}
+            centers={frame}
             selected={selection}
             area={area}
             drawing={mode === "draw"}
@@ -129,7 +130,6 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
           resolution={viewInfo?.resolution}
           visibleCount={viewInfo?.visibleCount}
         />
-        <SiMark place="map" />
         <div className="map__legend ratio-legend">
           <span>{t.forecast.legendTitle(weekLabel(current.week_start, lang))}</span>
           <span className="ratio-legend__bar" style={{ background: RAMP }} aria-hidden="true" />
@@ -195,7 +195,6 @@ export function ForecastPage({ state, onRetry, region, theme, selection: chosen 
         <h2 id="forecast-weeks-title" className="panel__title">
           {t.forecast.nextWeeks(weeks.length)}
         </h2>
-        <SiMark place="section" />
         <div className="forecast-body">
           <ForecastChart weeks={weeks} unit={forecast.unit} horizon={horizon} />
           <div className="table-scroll">

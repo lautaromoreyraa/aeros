@@ -1,7 +1,4 @@
-/* Early warning and forecast views, plus the view tabs and the alert banner
-   that sit in the shell. */
 
-/* ---------- Tabs ---------- */
 
 .tabs {
   display: flex;
@@ -40,7 +37,6 @@
   background: var(--color-alert-border);
 }
 
-/* ---------- Banners ---------- */
 
 .alert-banner,
 .calm-banner,
@@ -266,7 +262,6 @@
   background: var(--color-surface-2);
 }
 
-/* ---------- Layout shared by both views ---------- */
 
 .outlook {
   display: grid;
@@ -285,8 +280,11 @@
 
 .outlook__map {
   grid-area: map;
-  position: relative;
-  min-height: clamp(360px, 48vh, 520px);
+  position: sticky;
+  top: calc(var(--header-height) + var(--space-4));
+  align-self: start;
+  height: calc(100dvh - var(--header-height) - var(--space-4) * 3 - var(--lead-height, 72px));
+  min-height: 420px;
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid var(--color-border);
@@ -316,7 +314,6 @@
   max-width: 60ch;
 }
 
-/* ---------- Days of the early-warning window ---------- */
 
 .day-strip {
   display: grid;
@@ -348,7 +345,6 @@
   color: var(--color-text-muted);
 }
 
-/* Missing days are hatched, like bridged months in the calendar: absent, not zero. */
 .day--gap {
   border-style: dashed;
   background: repeating-linear-gradient(
@@ -363,9 +359,7 @@
   font-weight: 600;
 }
 
-/* ---------- Fire weather of the next days ---------- */
 
-/* One column per day: the strip narrows as the first days pass. */
 .day-strip--weather {
   grid-template-columns: none;
   grid-auto-flow: column;
@@ -376,8 +370,6 @@
   font-weight: 600;
 }
 
-/* The chip warms up with the level, and it always names the level too, so
-   the colour is never the only cue. */
 .day--fire-elevated {
   border-color: color-mix(in srgb, #fbb61a 60%, var(--color-border));
   background: color-mix(in srgb, #fbb61a 18%, var(--color-surface-2));
@@ -398,12 +390,10 @@
   color: var(--color-text);
 }
 
-/* No value for that day: absent, as a missing day of the window. */
 .day--fire-none {
   border-style: dashed;
 }
 
-/* ---------- Tables ---------- */
 
 .table-scroll {
   overflow-x: auto;
@@ -442,7 +432,6 @@
   background: var(--color-surface-2);
 }
 
-/* ---------- Forecast ---------- */
 
 .segmented--wrap {
   display: flex;
@@ -503,7 +492,6 @@
   justify-content: space-between;
 }
 
-/* ---------- Responsive ---------- */
 
 @media (max-width: 1340px) {
   .shell__tagline {
@@ -523,7 +511,9 @@
 
 @media (max-height: 820px) {
   .outlook__map {
-    min-height: clamp(320px, 44vh, 440px);
+    top: calc(var(--header-height) + var(--space-3));
+    height: calc(100dvh - var(--header-height) - var(--space-3) * 3 - var(--lead-height, 64px));
+    min-height: 360px;
   }
 
   .alert-banner,
@@ -549,6 +539,8 @@
   }
 
   .outlook__map {
+    position: relative;
+    top: auto;
     min-height: 0;
     height: 58vh;
   }
@@ -600,8 +592,6 @@
     border-radius: var(--radius-md);
   }
 
-  /* The calendar hides its map legend on phones; the ratio legend stays,
-     because the colours mean nothing without it. */
   .outlook__map .ratio-legend {
     display: grid;
     width: 180px;
@@ -622,7 +612,6 @@
   }
 }
 
-/* Fire report: brigade numbers first, then the form and the answer. */
 .report {
   display: grid;
   gap: var(--space-2);

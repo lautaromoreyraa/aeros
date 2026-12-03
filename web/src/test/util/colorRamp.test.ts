@@ -24,9 +24,13 @@ describe("sampleRamp", () => {
   });
 
 
-  it("gets brighter monotonically along the ember ramp, so more fire always reads brighter", () => {
+  it("goes from white to dark orange, so more fire always reads darker and warmer", () => {
+    expect(EMBER[0]).toEqual([255, 255, 255]);
     const steps = Array.from({ length: 31 }, (_, i) => luminance(sampleRamp(EMBER, i / 30)));
-    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeLessThan(steps[i - 1]!);
+    const [r, g, b] = EMBER[EMBER.length - 1]!;
+    expect(r).toBeGreaterThan(g * 2);
+    expect(g).toBeGreaterThan(b * 4);
   });
 
   it("keeps every ember stop at 3:1 or more on the black dashboard, as graphics need", () => {
@@ -59,9 +63,9 @@ describe("scales", () => {
 });
 
 describe("labels on swatches", () => {
-  it("uses white on dark purple and black on yellow", () => {
-    expect(readableTextOn(EMBER[0]!)).toBe("#fff");
-    expect(readableTextOn(EMBER[6]!)).toBe("#000");
+  it("uses black on the white end and white on the dark orange end", () => {
+    expect(readableTextOn(EMBER[0]!)).toBe("#000");
+    expect(readableTextOn(EMBER[6]!)).toBe("#fff");
   });
 
   it("formats CSS colours", () => {

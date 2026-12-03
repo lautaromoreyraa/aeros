@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { calendarSource } from "../api/client";
-import type { RegionData, Unit } from "../api/types";
+import type { CellsMonthly, RegionData, Unit } from "../api/types";
 import { cellCenters, type CellCenter } from "../util/geo";
 import { parseMonth } from "../util/months";
 import { panelCell, DETAIL_ZOOM } from "../util/parents";
+
+export interface RegionOverview {
+  cells: CellsMonthly;
+  centers: CellCenter[];
+  firstMonth: number;
+  lastMonth: number;
+}
 
 export interface LoadedRegion extends RegionData {
   centers: CellCenter[];
   firstMonth: number;
   lastMonth: number;
-  /** Set when the open place is one cell file, not the study region. */
+  overview: RegionOverview;
   placeCell?: string | null;
 }
 
@@ -18,11 +25,6 @@ type State =
   | { status: "error"; message: string; data: LoadedRegion | null }
   | { status: "ready"; data: LoadedRegion };
 
-/**
- * The region dataset of a unit. Switching units keeps the previous dataset on
- * screen until the new one arrives, so the explorer (and the area drawn in it)
- * is not torn down by the toggle.
- */
 export interface Locality {
   lat: number;
   lon: number;
@@ -47,11 +49,15 @@ export function useRegion(unit: Unit) {
       .then((region) => {
         if (!active) return;
         const months = region.cells.months;
-        const loaded = {
+        const centers = cellCenters(region.cells.cells.map((cell) => cell.cell));
+        const firstMonth = parseMonth(months[0] ?? "") ?? 0;
+        const lastMonth = parseMonth(months[months.length - 1] ?? "") ?? 0;
+        const loaded: LoadedRegion = {
           ...region,
-          centers: cellCenters(region.cells.cells.map((cell) => cell.cell)),
-          firstMonth: parseMonth(months[0] ?? "") ?? 0,
-          lastMonth: parseMonth(months[months.length - 1] ?? "") ?? 0,
+          centers,
+          firstMonth,
+          lastMonth,
+          overview: { cells: region.cells, centers, firstMonth, lastMonth },
         };
         overview.current = loaded;
         setOverviewTick((value) => value + 1);
@@ -89,11 +95,11 @@ export function useRegion(unit: Unit) {
               centers: cellCenters(loaded.cells.cells.map((row) => row.cell)),
               firstMonth: parseMonth(months[0] ?? "") ?? 0,
               lastMonth: parseMonth(months[months.length - 1] ?? "") ?? 0,
+              overview: base.overview,
             },
           });
           return;
         }
-        // A missing alert file stays on the study region. Only a place on screen may fall back to its ring.
         if (!locality || locality.zoom < DETAIL_ZOOM || !calendarSource.loadRing) {
           setState({ status: "ready", data: { ...base, placeCell: null } });
           return;
